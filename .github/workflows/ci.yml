@@ -93,6 +93,9 @@ jobs:
       - name: Dead-settings audit (控件有值但没有消费方)
         run: node tools/check-dead-settings.mjs
 
+      - name: Test social browsing and whale settings
+        run: node --test tools/social-test.mjs tools/whale-settings-test.mjs
+
       # package.json 必须能被解析，且 version 是 semver（发布流程按它取版本号）
       - name: package.json sanity
         run: |

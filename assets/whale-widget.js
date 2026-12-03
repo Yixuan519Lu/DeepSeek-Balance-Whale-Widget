@@ -2240,9 +2240,22 @@ var socialDrafts = new Map()
   socialRow.appendChild(button)
 })
 menuBox.appendChild(socialRow)
+var socialSettingsButton = document.createElement('button')
+socialSettingsButton.type = 'button'
+socialSettingsButton.className = 'dshwv-usage-more'
+socialSettingsButton.textContent = '小鲸鱼设置'
+socialSettingsButton.onclick = async function () {
+  try {
+    var panel = await import('/dsh-whale/social-settings.js')
+    closeMenu()
+    panel.openSettings()
+  } catch { socialSettingsButton.textContent = '设置加载失败，点击重试' }
+}
+socialRow.appendChild(socialSettingsButton)
 
 function openSocialBrowser(platform, label) {
   var dialog = document.createElement('dialog')
+  dialog.dataset.whaleBrowser = ''
   dialog.setAttribute('aria-label', label)
   dialog.style.cssText = 'box-sizing:border-box;width:min(560px,94vw);max-height:80vh;overflow:auto;padding:20px;border:1px solid #8795a5;border-radius:12px;color:CanvasText;background:Canvas;font:15px/1.5 system-ui'
   var endpoint = '/dsh-whale/social.json?platform=' + platform
@@ -2262,9 +2275,8 @@ function openSocialBrowser(platform, label) {
   }
   async function load(options) {
     var response = await fetch(endpoint, Object.assign({ signal: controller.signal, cache: 'no-store' }, options))
-    if (response.status === 403) throw new Error('当前 DSH 入口拒绝此操作，请通过已授权的管理入口访问')
-    var data = await response.json()
-    if (!response.ok) throw new Error(data.error || '请求失败')
+    var data = await response.json().catch(function () { return {} })
+    if (!response.ok) throw new Error(data.error || (response.status === 403 ? '当前 DSH 入口拒绝此操作，请通过已授权的管理入口访问' : '请求失败'))
     return data
   }
   var close = button(dialog, '关闭', function () { dialog.close() })
@@ -2274,7 +2286,7 @@ function openSocialBrowser(platform, label) {
   status.setAttribute('role', 'status')
   button(dialog, '刷新列表', refresh)
   var list = add(dialog, 'div', '')
-  function render(item) {
+  function render(item, allowDrafts) {
     var card = add(list, 'details', '')
     card.style.cssText = 'padding:9px 0;border-bottom:1px solid #aaa7'
     var title = add(card, 'summary', item.title)
@@ -2293,20 +2305,83 @@ function openSocialBrowser(platform, label) {
         result.textContent = err.message
       } finally { summarize.disabled = false }
     })
-    var link = add(card, 'a', platform === 'tieba' ? '打开话题，在原帖发言 ↗' : '打开视频，在评论区发言 ↗')
+    function generate(action, params) {
+      return load({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: action, id: item.id }, params)) })
+    }
+    var opinion = add(card, 'p', '')
+    var think = button(card, '听听鲸鱼的看法', async function () {
+      think.disabled = true
+      opinion.textContent = '正在思考…'
+      try { opinion.textContent = '鲸鱼的看法 · ' + (await generate('opinion')).text }
+      catch (err) { opinion.textContent = err.message }
+      finally { think.disabled = false }
+    })
+    var link = add(card, 'a', platform === 'tieba' ? '打开话题 ↗' : '打开视频 ↗')
     link.href = item.url
     link.target = '_blank'
     link.rel = 'noopener noreferrer'
+    if (!allowDrafts) return
     var draftKey = platform + '/' + item.id
+    var saved = socialDrafts.get(draftKey) || { before: '', after: '' }
     var draft = add(card, 'textarea', '')
     draft.placeholder = '写一条发言草稿'
     draft.setAttribute('aria-label', '发言草稿')
     draft.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin-top:8px'
-    draft.value = socialDrafts.get(draftKey) || ''
+    draft.maxLength = 2000
+    draft.value = saved.after
     draft.oninput = function () {
-      if (draft.value) socialDrafts.set(draftKey, draft.value)
+      saved.after = draft.value
+      if (draft.value) socialDrafts.set(draftKey, saved)
       else socialDrafts.delete(draftKey)
     }
+    var makeDraft = button(card, '生成发言草稿', async function () {
+      if (draft.value && !window.confirm('用新草稿替换当前文字？')) return
+      makeDraft.disabled = true
+      draft.readOnly = true
+      result.textContent = '正在生成草稿…'
+      try {
+        saved.before = (await generate('draft')).text.slice(0, draft.maxLength)
+        draft.value = saved.before
+        draft.oninput()
+        result.textContent = '草稿可编辑，发布请到原页确认。'
+      } catch (err) { result.textContent = err.message }
+      finally { makeDraft.disabled = false; draft.readOnly = false }
+    })
+    var remember = button(card, '记住这次改法', async function () {
+      if (!saved.before || !draft.value.trim() || saved.before.trim() === draft.value.trim()) {
+        result.textContent = '先生成一条草稿，再按你的习惯修改。'
+        return
+      }
+      remember.disabled = true
+      review.hidden = true
+      result.textContent = '正在提炼改法…'
+      try {
+        var suggestion = (await generate('suggest', { before: saved.before, after: draft.value })).text
+        ruleInput.value = suggestion.slice(0, 180)
+        review.hidden = false
+        ruleInput.focus()
+        result.textContent = '请确认或修改提炼出的表达偏好。'
+      } catch (err) { result.textContent = err.message }
+      finally { remember.disabled = false }
+    })
+    var review = add(card, 'div', '')
+    review.hidden = true
+    var ruleLabel = add(review, 'label', '本平台的表达偏好')
+    var ruleInput = add(ruleLabel, 'textarea', '')
+    ruleInput.maxLength = 180
+    var confirmRule = button(review, '保存这条偏好', async function () {
+      var rule = ruleInput.value.trim()
+      if (!rule) { ruleInput.focus(); return }
+      confirmRule.disabled = true
+      try {
+        var ui = await import('/dsh-whale/social-settings.js')
+        await ui.settingsRequest('/dsh-whale/social-settings.json', { action: 'remember', platform: platform, source: item.title, rule: rule }, controller.signal)
+        review.hidden = true
+        result.textContent = '已记住，可在「人格与记忆」中撤销。'
+      } catch (err) { result.textContent = err.message }
+      finally { confirmRule.disabled = false }
+    })
+    button(review, '取消', function () { review.hidden = true; result.textContent = '已取消保存' })
     button(card, '复制草稿', async function () {
       if (!draft.value.trim()) { draft.focus(); return }
       try {
@@ -2327,8 +2402,8 @@ function openSocialBrowser(platform, label) {
     try {
       var data = await load()
       list.replaceChildren()
-      data.items.forEach(render)
-      status.textContent = data.items.length ? '展开条目可阅读简介、生成摘要或写草稿。' : '平台暂未返回条目。'
+      data.items.forEach(function (item) { render(item, data.drafts !== false) })
+      status.textContent = data.items.length ? '展开条目可阅读简介和生成摘要。' : '平台暂未返回条目。'
     } catch (err) {
       status.textContent = err.message
     } finally { loading = false }
@@ -21762,6 +21837,7 @@ function buildHitClipPath() {
   }
 }
 function isWhaleHit(e) {
+  if (e.target?.closest?.('dialog[data-whale-settings],dialog[data-whale-browser],.whale-settings')) return false
   // 命中图未就绪/失败时：绝不默认“全屏都是鲸鱼”。
   // 加载中 → 返回 false（不拦截页面）；加载失败 → 退回图像矩形区域，仅挂件区域可拖。
   if (!hitCanvas || !hitReady) {
@@ -21867,14 +21943,13 @@ function onDocClickStopper(e) {
   if (!isWhaleHit(e)) return
   try { e.preventDefault(); e.stopPropagation() } catch (err) {}
 }
-// 右键小鲸鱼唤出菜单(仅在开启「隐藏菜单按钮」时生效;菜单位置与按钮唤出一致)
+// 电脑右键和菜单按钮打开同一菜单。移动端保留原来的长按手势。
 function onDocContextMenu(e) {
   try {
-    if (!menuBtnHide) return
     // 触摸端:原生 contextmenu(部分 Android 约 500ms 就补发)一律吞掉不触发,
     // 唤出时机统一由我们的长按计时决定,避免早于设定时长或重复开合
     if (touchDrag || (touchEndedAt > 0 && Date.now() - touchEndedAt < 1500) || longPressRecent()) {
-      e.preventDefault()
+      if (menuBtnHide) e.preventDefault()
       return
     }
     if (e.target && e.target.closest) {
