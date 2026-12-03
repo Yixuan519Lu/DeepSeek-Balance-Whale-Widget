@@ -2224,6 +2224,120 @@ resOpenBtn.addEventListener('click', function (e) { e.stopPropagation(); openRes
 rowRes.appendChild(menuLabel('资源管理'))
 rowRes.appendChild(resOpenBtn)
 menuBox.appendChild(rowRes)
+
+// Social browsing uses the current web session; platform sign-in stays on the original site.
+var socialRow = menuRow()
+var socialDrafts = new Map()
+;[['tieba', '逛贴吧'], ['bili', '刷 B 站']].forEach(function (entry) {
+  var button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'dshwv-usage-more'
+  button.textContent = entry[1]
+  button.addEventListener('click', function () {
+    closeMenu()
+    openSocialBrowser(entry[0], entry[1])
+  })
+  socialRow.appendChild(button)
+})
+menuBox.appendChild(socialRow)
+
+function openSocialBrowser(platform, label) {
+  var dialog = document.createElement('dialog')
+  dialog.setAttribute('aria-label', label)
+  dialog.style.cssText = 'box-sizing:border-box;width:min(560px,94vw);max-height:80vh;overflow:auto;padding:20px;border:1px solid #8795a5;border-radius:12px;color:CanvasText;background:Canvas;font:15px/1.5 system-ui'
+  var endpoint = '/dsh-whale/social.json?platform=' + platform
+  var controller = new AbortController()
+  function add(parent, tag, text) {
+    var el = document.createElement(tag)
+    el.textContent = text
+    parent.appendChild(el)
+    return el
+  }
+  function button(parent, text, action) {
+    var el = add(parent, 'button', text)
+    el.type = 'button'
+    el.style.cssText = 'padding:4px 10px;margin:3px;cursor:pointer'
+    el.addEventListener('click', action)
+    return el
+  }
+  async function load(options) {
+    var response = await fetch(endpoint, Object.assign({ signal: controller.signal, cache: 'no-store' }, options))
+    if (response.status === 403) throw new Error('当前 DSH 入口拒绝此操作，请通过已授权的管理入口访问')
+    var data = await response.json()
+    if (!response.ok) throw new Error(data.error || '请求失败')
+    return data
+  }
+  var close = button(dialog, '关闭', function () { dialog.close() })
+  close.style.float = 'right'
+  add(dialog, 'h3', platform === 'tieba' ? '贴吧热议话题' : 'B 站热门视频')
+  var status = add(dialog, 'p', '')
+  status.setAttribute('role', 'status')
+  button(dialog, '刷新列表', refresh)
+  var list = add(dialog, 'div', '')
+  function render(item) {
+    var card = add(list, 'details', '')
+    card.style.cssText = 'padding:9px 0;border-bottom:1px solid #aaa7'
+    var title = add(card, 'summary', item.title)
+    title.style.cursor = 'pointer'
+    if (item.author) add(card, 'small', 'UP 主 · ' + item.author)
+    add(card, 'p', item.description || '平台未提供简介')
+    var result = add(card, 'p', '')
+    result.setAttribute('role', 'status')
+    var summarize = button(card, '总结标题和简介', async function () {
+      summarize.disabled = true
+      result.textContent = '正在调用 DeepSeek…'
+      try {
+        var data = await load({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }) })
+        result.textContent = data.summary
+      } catch (err) {
+        result.textContent = err.message
+      } finally { summarize.disabled = false }
+    })
+    var link = add(card, 'a', platform === 'tieba' ? '打开话题，在原帖发言 ↗' : '打开视频，在评论区发言 ↗')
+    link.href = item.url
+    link.target = '_blank'
+    link.rel = 'noopener noreferrer'
+    var draftKey = platform + '/' + item.id
+    var draft = add(card, 'textarea', '')
+    draft.placeholder = '写一条发言草稿'
+    draft.setAttribute('aria-label', '发言草稿')
+    draft.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin-top:8px'
+    draft.value = socialDrafts.get(draftKey) || ''
+    draft.oninput = function () {
+      if (draft.value) socialDrafts.set(draftKey, draft.value)
+      else socialDrafts.delete(draftKey)
+    }
+    button(card, '复制草稿', async function () {
+      if (!draft.value.trim()) { draft.focus(); return }
+      try {
+        await navigator.clipboard.writeText(draft.value)
+        result.textContent = '草稿已复制，可到原页粘贴并发送。'
+      } catch {
+        draft.focus()
+        draft.select()
+        result.textContent = '请复制已选中的草稿。'
+      }
+    })
+  }
+  var loading = false
+  async function refresh() {
+    if (loading) return
+    loading = true
+    status.textContent = '正在读取榜单…'
+    try {
+      var data = await load()
+      list.replaceChildren()
+      data.items.forEach(render)
+      status.textContent = data.items.length ? '展开条目可阅读简介、生成摘要或写草稿。' : '平台暂未返回条目。'
+    } catch (err) {
+      status.textContent = err.message
+    } finally { loading = false }
+  }
+  dialog.addEventListener('close', function () { controller.abort(); dialog.remove() }, { once: true })
+  document.body.appendChild(dialog)
+  dialog.showModal()
+  refresh()
+}
 // —— 用量记录:底部固定动作行由「用量记录 / ‹ 返回」共用(见下方 nav 行) ——
 
 // ===== 用量记录(主菜单内的子界面,不跳新页面)+ “更多消费记录”窗口 =====
