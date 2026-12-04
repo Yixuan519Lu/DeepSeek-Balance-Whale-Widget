@@ -51,16 +51,7 @@
     linear-gradient(115deg, #114671, #17669a 65%, #218696);
 }
 .sw-header h2 { flex: 1; color: inherit; font: 700 19px/1.35 system-ui, sans-serif; margin: 0; }
-.sw-mark { position: relative; flex: none; width: 36px; height: 36px; border-radius: 12px; background: #ffffff20; }
-.sw-mark::before {
-  content: ""; position: absolute; width: 20px; height: 13px; top: 13px; left: 7px;
-  border-radius: 55% 48% 55% 60%;
-  background: radial-gradient(circle at 28% 42%, #174d70 1.3px, transparent 1.6px), #e5f8ff;
-}
-.sw-mark::after {
-  content: ""; position: absolute; width: 8px; height: 9px; top: 10px; left: 24px;
-  border-radius: 90% 0 90% 0; background: #b8ebfa; transform: rotate(8deg);
-}
+.sw-mark { flex: none; width: 42px; height: 42px; object-fit: contain; border-radius: 13px; background: #d6efff; }
 :is(.sw-dialog,.whale-settings) button, .sw-actions a, .whale-settings section > a {
   appearance: none; width: auto; min-height: 34px; margin: 0;
   padding: 6px 12px; border: 1px solid var(--sw-line); border-radius: 10px;

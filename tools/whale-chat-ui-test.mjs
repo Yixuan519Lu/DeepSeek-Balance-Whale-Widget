@@ -37,6 +37,7 @@ async function exercise() {
   const launch = await wait('chat entry in open menu', () => button(document.querySelector('.dshwv-menu-open') || document.createElement('div'), '和鲸鱼聊天'))
   launch.click()
   const chat = await wait('chat dialog', () => document.querySelector('dialog[data-whale-chat][open]'))
+  await wait('packaged portrait', () => chat.querySelector('.sw-mark')?.naturalWidth === 256)
   const send = async (message, expected) => {
     const log = chat.querySelector('[role=log]')
     const count = log.childElementCount
@@ -127,6 +128,10 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
     const url = new URL(req.url, 'http://localhost').pathname
     if (url === '/dsh-whale/chat.json') return chat(req, res)
     if (url === '/dsh-whale/social-settings.json') return settings(req, res)
+    if (url === '/dsh-whale/avatar.png') {
+      res.setHeader('Content-Type', 'image/png')
+      return res.end(fs.readFileSync(new URL('../icon.png', import.meta.url)))
+    }
     if (url === '/dsh-whale/social.json') {
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify({ items: [{ id: '42', title: req.url.includes('snapshot=1') ? '新条目' : '原条目', description: '简介', url: 'https://example.com/' }] }))

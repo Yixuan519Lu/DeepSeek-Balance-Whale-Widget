@@ -93,7 +93,7 @@ QQ 回调可以用 `DSHW_QQ_WEBHOOK_PORT=9317` 启用本地监听。重启 DSH �
 
 ## 开发
 
-`whale-social` 是默认分支。平台榜单与账号身份解析在 `lib/social-platforms.mjs`，浏览与模型调用在 `lib/social.mjs`，私聊和对话指令在 `lib/whale-chat.mjs`，人格和账号管理分别在 `lib/whale-profile.mjs`、`lib/whale-connections.mjs`。宿主通过 34 个 `/dsh-whale/*` 路由提供挂件服务。
+`whale-social` 是默认分支。平台榜单与账号身份解析在 `lib/social-platforms.mjs`，浏览与模型调用在 `lib/social.mjs`，私聊和对话指令在 `lib/whale-chat.mjs`，人格和账号管理分别在 `lib/whale-profile.mjs`、`lib/whale-connections.mjs`。宿主通过 35 个 `/dsh-whale/*` 路由提供挂件服务。
 
 ```sh
 node --test tools/*-test.mjs

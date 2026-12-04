@@ -29,9 +29,12 @@ export function whaleDialog(kind, title) {
   dialog.setAttribute('aria-label', title)
   const header = el(dialog, 'header')
   header.className = 'sw-header'
-  const mark = el(header, 'span')
+  const mark = el(header, 'img')
   mark.className = 'sw-mark'
-  mark.setAttribute('aria-hidden', 'true')
+  mark.src = '/dsh-whale/avatar.png'
+  mark.alt = ''
+  mark.width = 42
+  mark.height = 42
   el(header, 'h2', title)
 
   // Native dialog backdrops target the dialog itself. Both ends of the
