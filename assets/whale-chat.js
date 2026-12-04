@@ -42,6 +42,10 @@ function createConversation() {
   log.className = 'sw-chat-log'
   log.setAttribute('role', 'log')
   log.setAttribute('aria-label', '聊天记录')
+  const aside = add(thread,'p')
+  aside.className = 'sw-chat-aside'
+  aside.setAttribute('aria-live','polite')
+  aside.hidden = true
   const status = add(thread, 'div')
   status.className = 'sw-status'
   status.setAttribute('role', 'status')
@@ -57,13 +61,21 @@ function createConversation() {
   send.type = 'submit'
   send.className = 'sw-primary'
 
-  let cursor, retry, refreshTimer
-  let loading = false
+  let cursor, retry, refreshTimer, latestPage
+  let loading = false, generation = 0, asleep = false, waiting = false, queued = 0, retryAt = 0
+  function showPresence() {
+    const name = heading.textContent
+    aside.textContent = asleep ? name+'睡着了，醒来后会回复。' :
+      queued ? (retryAt > Date.now() ? '留言已保存，暂时未能回复，稍后会再试。' : name+'醒了，正在看你的留言。') :
+      waiting ? name+'抬起眼睛，静静地望向你。' : ''
+    aside.hidden = !aside.textContent
+  }
   let revision = -1
   function updateName(speaker) {
     if (!speaker?.name || speaker.revision < revision) return
     revision = speaker.revision
     heading.textContent = speaker.name
+    showPresence()
     if (typeof speaker.signature === 'string') signature.textContent = speaker.signature
   }
   let identityRequest = 0
@@ -98,43 +110,95 @@ function createConversation() {
     }
     if (answer.settingsPage) button(bubble, '在「' + answer.settingsPage + '」查看', () => showSettings(answer.settingsPage))
     for (const suggestion of answer.suggestions || []) button(bubble, suggestion, () => submit(suggestion))
+    return bubble.parentElement
   }
-  async function restore(previous = false) {
-    if (loading || send.disabled) return
-    clearTimeout(refreshTimer)
-    loading = true
-    send.disabled = true
-    older.disabled = true
-    try {
-      const page = await settingsRequest('/dsh-whale/chat.json', { action: 'history', thread: threadKey(), before: previous ? cursor : undefined })
-      const height = thread.scrollHeight
-      const oldRows = previous ? [...log.children] : []
-      log.replaceChildren()
-      for (const row of page.turns) { display('user', row.question); showAnswer(row.answer) }
-      log.append(...oldRows)
-      if (!log.childElementCount) display('whale', '想逛哪里？也可以问我今天读到了什么。')
-      cursor = page.turns[0]?.id
+  function paint(page, previous, keepOlder) {
+    const height = thread.scrollHeight
+    const nearBottom = height-thread.scrollTop-thread.clientHeight < 36
+    const first = page.turns[0]?.id
+    const old = [...log.children]
+    const signature = JSON.stringify(page.turns)
+    const redraw = !keepOlder || signature !== latestPage
+    if (!previous && redraw) {
+      for (const node of old) {
+        if (!keepOlder || !first || !node.dataset.turn || Number(node.dataset.turn)>=first) node.remove()
+      }
+    }
+    for (const row of redraw ? page.turns : []) {
+      if (row.question) display('user',row.question).dataset.turn = row.id
+      if (row.answer) showAnswer(row.answer).dataset.turn = row.id
+    }
+    if (previous) log.append(...old)
+    else latestPage = signature
+    if (previous || !keepOlder || !cursor || (first && first<=cursor)) {
+      cursor = first
       older.hidden = !page.more
-      status.textContent = page.pending ? '正在回复…' : ''
-      if (page.pending && dialog.open) refreshTimer = setTimeout(() => restore(), 2500)
-      if (previous) thread.scrollTop += thread.scrollHeight - height
-      else thread.scrollTop = thread.scrollHeight
-    } catch (err) { status.textContent = err.message }
-    finally { loading = false; send.disabled = false; older.disabled = false }
+    }
+    asleep = page.presence.asleep
+    queued = page.queued
+    retryAt = page.retryAt
+    waiting = page.waiting
+    showPresence()
+    status.textContent = page.pending && !queued ? '正在回复…' : ''
+    if (previous) thread.scrollTop += thread.scrollHeight-height
+    else if (redraw && (!keepOlder || nearBottom)) thread.scrollTop = thread.scrollHeight
+  }
+  function schedule(page) {
+    clearTimeout(refreshTimer)
+    if (!dialog.open || document.hidden) return
+    const delay = page.pending || (page.queued && !page.presence.asleep && !(page.retryAt>Date.now())) ? 5000 : 60000
+    refreshTimer = setTimeout(() => restore(false,false,true), Math.max(1000,Math.min(delay,page.presence.changesAt-Date.now()+200)))
+  }
+  async function restore(previous = false, enter = false, passive = false) {
+    if (send.disabled || loading || !dialog.open || (passive && document.hidden)) return
+    const ticket = generation
+    loading = true
+    if (!passive) send.disabled = true
+    older.disabled = true
+    let page
+    try {
+      page = await settingsRequest('/dsh-whale/chat.json', { action:'history',thread:threadKey(),before:previous?cursor:undefined })
+      if (ticket!==generation || !dialog.open) return
+      paint(page,previous,passive)
+      schedule(page)
+    } catch (err) {
+      if (ticket===generation) {
+        status.textContent = err.message
+        if (dialog.open) refreshTimer = setTimeout(()=>restore(false,enter,true),15000)
+      }
+    } finally { loading = false; if (!passive) send.disabled = false; older.disabled = false }
+    if (!enter || !page?.canOpen || ticket!==generation || !dialog.open) return
+    // Opening topics may need a model call. The composer is already available.
+    try {
+      const opened = await settingsRequest('/dsh-whale/chat.json',{action:'open',thread:threadKey()})
+      if (ticket===generation && dialog.open) { paint(opened,false,true); schedule(opened) }
+    } catch { /* A failed opening never interrupts the user's own turn. */ }
   }
   async function submit(message, fromInput = false) {
     if (send.disabled || !message) return
     send.disabled = true
+    generation++
+    clearTimeout(refreshTimer)
     input.readOnly = true
-    status.textContent = '正在回复…'
+    waiting = false
+    showPresence()
+    status.textContent = asleep || queued ? '正在保存留言…' : '正在回复…'
     const userRow = display('user', message)
     thread.scrollTop = thread.scrollHeight
-    react()
+    if (!asleep) react()
     if (fromInput) input.value = ''
     try {
       if (retry?.message !== message) retry = { message, requestId: randomId(16) }
       const answer = await settingsRequest('/dsh-whale/chat.json', { ...retry, thread: threadKey() })
       retry = undefined
+      if (answer.queued) {
+        asleep = answer.presence.asleep
+        queued++
+        userRow.querySelector('p').textContent = answer.question
+        status.textContent = ''
+        showPresence()
+        return
+      }
       if (answer.settingsPage && !answer.localOnly && !answer.omitFromHistory) {
         document.dispatchEvent(new Event('dsh-whale:chat-settings-saved'))
       }
@@ -150,6 +214,7 @@ function createConversation() {
     } finally {
       input.readOnly = false
       send.disabled = false
+      if (dialog.open) refreshTimer = setTimeout(()=>restore(false,false,true),queued?1000:60000)
       thread.scrollTop = thread.scrollHeight
       if (fromInput && dialog.matches(':modal') && document.activeElement === document.body) input.focus({ preventScroll: true })
     }
@@ -167,10 +232,13 @@ function createConversation() {
     show()
     input.focus()
     readIdentity()
-    restore()
+    restore(false,true)
     watcher?.abort()
     watcher = new AbortController()
     watchSnapshots(readIdentity, watcher.signal)
+    document.addEventListener('visibilitychange',()=>{
+      if (!document.hidden) restore(false,false,true)
+    },{signal:watcher.signal})
   }
   return { dialog, updateName, updateSignature, open }
 }

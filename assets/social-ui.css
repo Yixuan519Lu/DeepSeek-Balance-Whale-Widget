@@ -113,6 +113,8 @@
 .sw-review label { display: block; color: var(--sw-muted); font-size: 13px; }
 .sw-chat-thread { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 20px; }
 .sw-chat-thread .sw-status { margin: 8px 4px 0; }
+.sw-chat-aside { margin:12px auto; padding:0 12px; text-align:center; color:var(--sw-muted); font-size:12px; line-height:1.6; }
+.sw-chat-aside[hidden] { display:none; }
 .sw-chat-log { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .sw-dialog[data-whale-chat] { height: min(590px, 82dvh); }
 .sw-chat-log article {

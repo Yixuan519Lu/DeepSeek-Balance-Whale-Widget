@@ -5,6 +5,16 @@ const dated = new Intl.DateTimeFormat('zh-CN',{timeZone:zone,month:'numeric',day
 const channels = {tieba:'贴吧',bili:'B 站',qq:'QQ 群'}
 
 export function mountTasks({el,section,control,field,callStatus,save,state,status}) {
+  const presence = section('私聊作息')
+  let savedSleep = state.profile.routine.sleep
+  const [start, end] = savedSleep.split('-')
+  const bedtime = field(presence,'入睡（北京时间）',start,5,'time')
+  const wake = field(presence,'起床（北京时间）',end,5,'time')
+  el(presence,'small','睡着时先收下私聊留言，醒后一起回复。')
+  control(presence,'保存私聊作息',async()=>{
+    await save({action:'chatSleep',sleep:bedtime.value+'-'+wake.value})
+    sync()
+  })
   const group = section('自动浏览')
   const switches = new Map()
   function toggle(parent,channel,label) {
@@ -59,6 +69,10 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
   const blocked = el(replies,'small')
   control(replies,'暂停全部自动回复',async()=>{await save({action:'pauseReplies'}); sync()})
   function sync() {
+    if (savedSleep !== state.profile.routine.sleep) {
+      if (bedtime.value+'-'+wake.value === savedSleep) [bedtime.value,wake.value] = state.profile.routine.sleep.split('-')
+      savedSleep = state.profile.routine.sleep
+    }
     for (const [id,button] of switches) button.setAttribute('aria-pressed',String(Boolean(state.profile.activity[id])))
     const paused = ['tieba','bili'].filter(id=>state.profile.activity[id] && !state.profile.platforms[id].drafts)
     blocked.textContent = paused.length ? paused.map(id=>channels[id]).join('、')+'已关闭发言草稿，自动接话暂停。' : ''

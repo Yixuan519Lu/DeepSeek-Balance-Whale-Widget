@@ -14,7 +14,7 @@ function fixture(t, overrides = {}) {
   const profile = profileStore(dir)
   const activity = activityStore(dir)
   const readBody = req => req.body
-  const now = Date.parse('2026-12-03T16:01:00Z')
+  const now = Date.parse('2026-12-04T00:01:00Z')
   const item = { id: 'test', title: '纸飞机挑战', description: '用一张纸飞过操场。', author: '鲸友', url: 'https://www.bilibili.com/video/BV1234567890/' }
   const chat = chatHandler({ profile, activity, readBody, resolveKey: async () => 'fixture', browse: async () => [item], now: () => now,
     request: async (_, { body }) => completion(fixtureReply(JSON.parse(body))), ...overrides })
@@ -68,7 +68,7 @@ test('both settings surfaces share values, revisions and a single atomic pause a
 
 test('one-off browsing returns a real source, shares the reading diary, and uses Beijing midnight', async t => {
   const { say, profile, activity, item, now } = fixture(t)
-  activity.remember('tieba', { ...item, id: 'y', title: '昨天的话题' }, now - 120000)
+  activity.remember('tieba', { ...item, id: 'y', title: '昨天的话题' }, now - 86400000)
   assert.match((await say('今天逛了什么？')).data.text, /还没有浏览记录/)
   const visit = await say('刷 B 站')
   assert.deepEqual(visit.data.sources, [{ title: item.title, url: item.url }])

@@ -124,8 +124,9 @@ async function exercise() {
     return
   }
   await wait('configured identity in the header', () => speakerIs('潮汐') && chat.querySelector('.sw-signature').textContent === '纸飞机顺着海风飞。')
-  await wait('first history page ready', () => !chat.querySelector('button[type=submit]').disabled && log.childElementCount)
-  if (log.querySelector('.sw-speaker') || log.textContent.includes('潮汐')) throw Error('name repeated in greeting')
+  const aside = chat.querySelector('.sw-chat-aside')
+  await wait('quiet opening with current nickname', () => !chat.querySelector('button[type=submit]').disabled && aside.textContent.includes('潮汐抬起眼睛'))
+  if (log.childElementCount || aside.hidden) throw Error('narration was rendered as a chat message')
   const compose = chat.querySelector('.sw-compose')
   if (compose.querySelectorAll('button').length !== 1 || !button(compose, '发送')) throw Error('unexpected default input buttons')
   const pet = chat.querySelector('button[aria-label="摸摸鲸鱼"]')
@@ -134,7 +135,7 @@ async function exercise() {
   const reacts = () => [mark, body].every(el => el.getAnimations().some(a => a.transitionProperty === 'transform'))
   pet.click()
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !reacts()) throw Error('avatar or desktop pet did not spring back')
-  if (log.childElementCount !== 1) throw Error('petting sent a message')
+  if (log.childElementCount) throw Error('petting sent a message')
   const send = async (message, expected) => {
     await wait('history page ready', () => !chat.querySelector('button[type=submit]').disabled)
     const log = chat.querySelector('[role=log]')
@@ -346,6 +347,26 @@ async function exercise() {
   button(group,'删除选中的记录').click()
   await wait('selected reading deleted',()=>fromSettings.querySelector('[role=status]').textContent==='已删除 1 条记录。')
   if (group.querySelectorAll('input[type=checkbox]').length!==1) throw Error('wrong deletion count')
+  tap(fromSettings,true)
+  if (chat.open) tap(chat,true)
+  await fetch('/test-sleep',{method:'POST'})
+  context()
+  shortcuts[0].click()
+  await wait('sleep hint',()=>chat.open && aside.textContent.includes('小蓝睡着了'))
+  const beforeSleep=log.querySelectorAll('[data-speaker=whale]').length
+  for (const message of ['我看到了一张星图','明早一起聊聊吧']) {
+    await wait('sleep composer ready',()=>!chat.querySelector('button[type=submit]').disabled)
+    chat.querySelector('textarea').value=message
+    chat.querySelector('form').requestSubmit()
+    await wait('letter saved',()=>!chat.querySelector('button[type=submit]').disabled && log.lastChild.textContent===message)
+  }
+  if (log.querySelectorAll('[data-speaker=whale]').length!==beforeSleep) throw Error('whale spoke in its sleep')
+  tap(chat,true)
+  await fetch('/test-wake',{method:'POST'})
+  context()
+  shortcuts[0].click()
+  await wait('one wake reply on reopening',()=>chat.open && log.lastChild.textContent==='你好呀' && log.querySelectorAll('[data-speaker=whale]').length===beforeSleep+1)
+  if (!aside.hidden || !log.textContent.includes('明早一起聊聊吧')) throw Error('stale sleep notice or missing mail')
   sessionStorage.setItem('verify-reload', '1')
   location.reload()
   await new Promise(() => {})
@@ -365,7 +386,8 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   }
   activity.registerQQ({ appId: '42', group: 'group1', member: 'member1', at: Date.now() }, '鲸友')
   const readBody = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks).toString() }
-  const chat = chatHandler({ profile, activity, readBody, resolveKey: async () => 'fixture',
+  let chatTime = Date.parse(today+'T12:00:00+08:00')
+  const chat = chatHandler({ profile, activity, readBody, now:()=>chatTime, random:()=>0.9, resolveKey: async () => 'fixture',
     browse: async () => [{ id: '42', title: '纸飞机', description: '测试摘录', url: 'https://tieba.baidu.com/' }],
     request: async (_, { body }) => completion(fixtureReply(JSON.parse(body))),
   })
@@ -386,6 +408,8 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   const result = Promise.withResolvers()
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost').pathname
+    if (url==='/test-sleep') { chatTime=Date.parse(today+'T23:30:00+08:00');return res.end() }
+    if (url==='/test-wake') { chatTime+=9*3600000;await chat.wake();return res.end() }
     if (url === '/dsh-whale/size.json' && req.method === 'GET') return res.end(JSON.stringify({versionLabel:'0.13.0'}))
     if (url === '/dsh-whale/chat.json') return chat(req, res)
     if (url === '/dsh-whale/social-settings.json') return settings(req, res)
