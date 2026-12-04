@@ -33,7 +33,38 @@ async function exercise() {
     dispatch('click', endOutside)
   }
   const menu = await wait('widget menu', () => document.querySelector('.dshwv-menu-btn'))
-  menu.click()
+  const avatar = await wait('desktop pet', () => {
+    const img = document.querySelector('.dshwv-img')
+    return img?.naturalWidth && img
+  })
+  const quick = document.querySelector('.dshwv-quick')
+  const context = () => {
+    const r = avatar.getBoundingClientRect()
+    avatar.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2,
+      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
+  }
+  await wait('right click on the loaded pet', () => { context(); return !quick.hidden })
+  const shortcuts = [...quick.querySelectorAll('button')]
+  if (quick.hidden || shortcuts.map(b => b.getAttribute('aria-label')).join('/') !== '和鲸鱼聊天/静音/设置' ||
+      shortcuts.some(b => b.textContent || b.title || !b.querySelector('svg'))) throw Error('icon-only shortcuts')
+  const mute = shortcuts[1]
+  const afterReload = Boolean(sessionStorage.getItem('verify-reload'))
+  if (mute.getAttribute('aria-pressed') !== String(afterReload)) throw Error('mute state after loading')
+  mute.click()
+  if (quick.hidden || mute.getAttribute('aria-pressed') !== String(!afterReload) ||
+      (getComputedStyle(mute.querySelector('path:last-child')).display !== 'none') !== !afterReload) throw Error('mute glyph or state')
+  context()
+  if (!quick.hidden) throw Error('second right click did not dismiss shortcuts')
+  menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }))
+  if (quick.hidden || document.activeElement !== shortcuts[0]) throw Error('keyboard shortcut entry')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  if (!quick.hidden || document.activeElement !== menu) throw Error('shortcut keyboard dismissal')
+  context()
+  document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0, clientX: 1, clientY: 1 }))
+  if (!quick.hidden) throw Error('outside shortcut dismissal')
+  context()
+  shortcuts[2].click()
+  if (!quick.hidden) throw Error('gear left shortcuts open')
   const launch = await wait('chat entry in open menu', () => button(document.querySelector('.dshwv-menu-open') || document.createElement('div'), '和鲸鱼聊天'))
   const menuBox = launch.closest('.dshwv-menu')
   const ledger = menuBox.querySelector('.dshwv-ledger-nav button')
@@ -105,8 +136,8 @@ async function exercise() {
   tap(chat, false, true)
   if (!chat.open) throw Error('inside or dragged selection dismissed chat')
   tap(chat, true)
-  menu.click()
-  launch.click()
+  context()
+  shortcuts[0].click()
   await wait('reopened chat', () => chat.open)
   await send('再讲讲刚才那条', '接着聊纸飞机')
   await send('把名字改成阿鲸', '我叫阿鲸')
@@ -206,7 +237,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
     const url = new URL(req.url, 'http://localhost').pathname
     if (url === '/dsh-whale/chat.json') return chat(req, res)
     if (url === '/dsh-whale/social-settings.json') return settings(req, res)
-    if (url === '/dsh-whale/avatar.png') {
+    if (url === '/dsh-whale/avatar.png' || url === '/dsh-whale/image.png') {
       res.setHeader('Content-Type', 'image/png')
       return res.end(fs.readFileSync(new URL('../icon.png', import.meta.url)))
     }

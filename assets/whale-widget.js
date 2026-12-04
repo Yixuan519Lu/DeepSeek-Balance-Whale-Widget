@@ -93,6 +93,11 @@ window.__dshWhaleInit = true
 // 衔接时机由 RELEASE_LEAD_MS 决定（0 = 正好接上；30/50 = 轻微交叠）—— 改这个数字即可按耳朵微调，
 // 不用动任何逻辑。
 var dshwvAudioCtx = null
+var quickMuteKey = 'dshw-quick-muted'
+var quickMuted = false
+try { quickMuted = localStorage.getItem(quickMuteKey) === '1' } catch (err) {}
+var muteGeneration = 0
+var playingSources = new Map()
 // v753（issue #135）：**running 状态的 AudioContext 会让系统一直挂着 PreventUserIdleSystemSleep** ——
 // macOS 上表现为"只要页面开着就不会空闲睡眠"，而且与**有没有出声无关**（context 一 running 就持有播放流）。
 // 所以空闲 DSHW_AUDIO_IDLE_MS 之后主动 suspend()；下次出声前 dshwvAudio() 里的 resume() 会自动恢复。
@@ -117,7 +122,7 @@ function dshwvAudioIdleArm() {
 // 那些沙箱里不一定声明了 soundOn —— typeof 对未声明的标识符是安全的，裸引用会直接抛
 // ReferenceError 把整段沙箱打断。真机上 soundOn 一定存在，行为不受影响。
 function dshwvSoundOff() {
-  try { return typeof soundOn !== 'undefined' && soundOn === false } catch (err) { return false }
+  return (typeof quickMuted !== 'undefined' && quickMuted) || (typeof soundOn !== 'undefined' && soundOn === false)
 }
 function dshwvAudio() {
   try {
@@ -191,6 +196,7 @@ function dshwvSoundStop(el) {
   el._node = null
   el._playingSince = 0
   if (node) {
+    playingSources.delete(node)
     try { node.onended = null } catch (err) {}
     try { node.stop() } catch (err) {}
   }
@@ -257,6 +263,7 @@ function dshwvSound(url) {
       src.buffer = buf
       src.connect(el._gain)
       src.onended = function () {
+        playingSources.delete(src)
         if (el._node !== src) return
         el._node = null
         el._playingSince = 0
@@ -266,6 +273,7 @@ function dshwvSound(url) {
       el._playingSince = nowMs() + delay * 1000
       var dur = Math.max(0.001, buf.duration)
       src.start(delay > 0 ? c.currentTime + delay : 0, Math.max(0, el._offset) % dur)
+      playingSources.set(src, el)
     } catch (err) {
       // v749：起播抛异常（例如 AudioContext 已关闭、offset 越界）以前被完全吞掉 → 表现为"没声音但无任何报错"
       dshwvAudioWarn(el && el._url, err)
@@ -278,18 +286,19 @@ function dshwvSound(url) {
     var c = dshwvAudio()
     if (!c || !el._url) return Promise.resolve()
     var token = (el._token = (el._token || 0) + 1)
+    var generation = muteGeneration
     var delay = Math.max(0, Number(delaySec) || 0)
     // ④ 同步起播：缓冲区已预热（dshwvWarm）过 → 直接在当前任务里 start()，不再等 Promise
     var cached = dshwvAudioDecoded[el._url]
     if (cached) { beginWithBuffer(c, cached, delay); return Promise.resolve() }
     var tryUrl = el._url
     dshwvAudioBuffer(tryUrl).then(function (buf) {
-      if (token !== el._token) return // 期间被重播/暂停/换源 → 丢弃这次
+      if (token !== el._token || generation !== muteGeneration || dshwvSoundOff()) return
       beginWithBuffer(c, buf, delay)
     }).catch(function () {
       // v752：首选路由取不到音频时，自动换另一条路由重试一次（两条互为备胎）。
       // 只在失败路径上跑，不影响正常点按的同步起播时序。
-      if (!el._alt || el._url !== tryUrl || token !== el._token) return
+      if (!el._alt || el._url !== tryUrl || token !== el._token || generation !== muteGeneration || dshwvSoundOff()) return
       var alt = el._alt
       el._alt = ''            // 只回退一次，避免两条路由来回打转
       el._url = alt
@@ -656,6 +665,20 @@ var css = [
   '.dshwv-menu-btn span{display:block;width:14px;height:2px;background:#fff;border-radius:1px}',
   '.dshwv-menu-btn:hover{background:#203170}',
   '.dshwv-menu-btn-hidden{visibility:hidden;pointer-events:none}',
+  `.dshwv-quick-open .dshwv-menu-btn{visibility:hidden}
+    .dshwv-quick{position:fixed;width:0;height:0;z-index:10000;pointer-events:none;color-scheme:light}
+    .dshwv-quick[hidden]{display:none}
+    .dshwv-quick-track{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;fill:none;stroke:#95b5d2;stroke-width:1.5;stroke-dasharray:2 4;stroke-linecap:round}
+    .dshwv-quick button{position:absolute;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;min-width:0;min-height:0;padding:0;margin:-22px 0 0 -22px;border:1px solid #9fb9d4;border-radius:50%;background:linear-gradient(155deg,#fff 12%,#e7f3fc);color:#254776;box-shadow:inset 0 0 0 2px #ffffff98,0 3px 9px #20317029;cursor:pointer;pointer-events:auto;touch-action:manipulation}
+    .dshwv-quick button:first-of-type{background:linear-gradient(155deg,#427ea9,#254575);color:#fff;border-color:#325b85;box-shadow:inset 0 0 0 2px #ffffff24,0 3px 9px #20317035}
+    .dshwv-quick button[aria-pressed=true]{background:#d6e5f4;border-color:#637e9f;color:#2d4367}
+    .dshwv-quick button[aria-pressed=false] path:last-child,.dshwv-quick button[aria-pressed=true] path:nth-child(2){display:none}
+    .dshwv-quick button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+    .dshwv-quick button:focus-visible{outline:2px solid #296798;outline-offset:3px}
+    @media(hover:hover){.dshwv-quick button:hover{border-color:#5680a9;filter:brightness(1.06)}}
+    .dshwv-quick button:active{scale:.94}
+    @media(prefers-reduced-motion:no-preference){.dshwv-quick button{animation:dshwv-quick-in .17s ease-out backwards}}
+    @keyframes dshwv-quick-in{from{opacity:0;transform:translate(var(--from-x),var(--from-y)) scale(.7)}to{opacity:1;transform:none}}`,
   `.dshwv-menu {
     --wh-menu-ink: #203170; --wh-menu-line: #cfdaec; --wh-menu-wash: #eef3fb;
     position: fixed; z-index: 10000; display: flex; flex-direction: column;
@@ -1413,7 +1436,10 @@ menuBtn.className = 'dshwv-menu-btn'
 menuBtn.title = '菜单'
 menuBtn.setAttribute('aria-expanded', 'false')
 menuBtn.innerHTML = '<span></span><span></span><span></span>'
-menuBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleMenu() })
+menuBtn.addEventListener('click', function (e) {
+  e.stopPropagation()
+  if (quickMenu.hidden) toggleMenu()
+})
 
 var menuBox = document.createElement('div')
 menuBox.className = 'dshwv-menu'
@@ -2315,7 +2341,8 @@ function socialEntry(label, open) {
   socialRow.appendChild(entry)
   return entry
 }
-var chatEntry = socialEntry('和鲸鱼聊天', async function () { (await import('/dsh-whale/chat.js')).openChat() })
+async function openWidgetChat() { (await import('/dsh-whale/chat.js')).openChat() }
+var chatEntry = socialEntry('和鲸鱼聊天', openWidgetChat)
 chatEntry.className = 'dshwv-social-chat'
 var chatPortrait = document.createElement('img')
 chatPortrait.src = '/dsh-whale/avatar.png'
@@ -14043,6 +14070,8 @@ root.appendChild(body)
 root.appendChild(menuBtn)
 dshwBodyAppend(root)
 dshwBodyAppend(menuBox)
+var quickMenu = createQuickMenu()
+dshwBodyAppend(quickMenu)
 
 // ===== PR #105 后半：DOM 守护（SPA 切路由 / 别的插件替换 body 子树时把节点摘掉）=====
 // 背景：DSH 是 SPA，切到会话列表 / 设置 / 插件市场再回来、或其它客户端插件整体替换
@@ -19987,8 +20016,132 @@ function pressUp() {
   // 时长未知（预热失败/解码异常）→ 交给 pressAudio.onended 兜底（见 playPress）
 }
 var menuOpen = false
+function setQuickMute(muted) {
+  if (quickMuted === muted) return
+  quickMuted = muted
+  if (muted) {
+    muteGeneration++
+    playingSources.forEach(function (el, node) {
+      if (el._node === node) dshwvSoundStop(el)
+      else { node.onended = null; try { node.stop() } catch (err) {} }
+    })
+    playingSources.clear()
+    stopAudioCropPreview()
+    dshwvAudioSuspendNow()
+  }
+  quickMenu.querySelector('[aria-pressed]').setAttribute('aria-pressed', String(muted))
+}
+function createQuickMenu() {
+  var group = document.createElement('div')
+  group.className = 'dshwv-quick'
+  group.hidden = true
+  group.setAttribute('role', 'group')
+  group.setAttribute('aria-label', '鲸鱼快捷操作')
+  function svg(tag) { return document.createElementNS('http://www.w3.org/2000/svg', tag) }
+  var track = svg('svg')
+  track.setAttribute('class', 'dshwv-quick-track')
+  track.setAttribute('aria-hidden', 'true')
+  track.appendChild(svg('path'))
+  group.appendChild(track)
+  function action(label, paths, activate) {
+    var button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('aria-label', label)
+    var icon = svg('svg')
+    icon.setAttribute('viewBox', '0 0 24 24')
+    icon.setAttribute('aria-hidden', 'true')
+    paths.forEach(function (d) {
+      var path = svg('path')
+      path.setAttribute('d', d)
+      icon.appendChild(path)
+    })
+    button.appendChild(icon)
+    button.addEventListener('click', activate)
+    group.appendChild(button)
+    return button
+  }
+  var chat = action('和鲸鱼聊天', ['M20.5 11.4c0 4.5-3.9 7.7-8.6 7.7-1.3 0-2.5-.2-3.6-.7L4 20l1.2-4.4a7.3 7.3 0 0 1-1.7-4.5c0-4.4 3.8-7.6 8.5-7.6s8.5 3.4 8.5 7.9Z', 'M8.3 11.2h.2m3.4 0h.2m3.4 0h.2'], async function () {
+    if (chat.disabled) return
+    chat.disabled = true
+    closeQuickMenu()
+    try { await openWidgetChat() } catch { dshwvToast('聊天暂时打不开，请再试一次') }
+    finally { chat.disabled = false }
+  })
+  var mute = action('静音', ['M4 9h3.5L12 5v14l-4.5-4H4z', 'M15.5 8.7a5 5 0 0 1 0 6.6m2.9-9.5a9 9 0 0 1 0 12.4', 'm16 9.5 5 5m0-5-5 5'], function () {
+    setQuickMute(!quickMuted)
+    try { localStorage.setItem(quickMuteKey, quickMuted ? '1' : '0') } catch (err) {}
+  })
+  mute.setAttribute('aria-pressed', String(quickMuted))
+  action('设置', ['m10 3-.5 2.2-1.6.9-2.2-.6-2 3.4 1.7 1.5v2.3l-1.7 1.6 2 3.4 2.2-.7 1.6.9.5 2.2h4l.5-2.2 1.6-.9 2.2.7 2-3.4-1.7-1.6v-2.3l1.7-1.5-2-3.4-2.2.6-1.6-.9L14 3z', 'M15.1 11.7a3.1 3.1 0 1 1-6.2 0 3.1 3.1 0 0 1 6.2 0Z'], function () {
+    toggleMenu()
+    chatEntry.focus({ preventScroll: true })
+  })
+  window.addEventListener('storage', function (e) {
+    if (e.storageArea === localStorage && (e.key === quickMuteKey || e.key === null)) setQuickMute(e.newValue === '1')
+  })
+  group.addEventListener('focusout', function (e) {
+    if (e.relatedTarget && !group.contains(e.relatedTarget)) closeQuickMenu()
+  })
+  document.addEventListener('keydown', function (e) {
+    if (group.hidden || e.key !== 'Escape' || e.isComposing) return
+    e.preventDefault()
+    e.stopPropagation()
+    closeQuickMenu(true)
+  }, true)
+  menuBtn.addEventListener('keydown', function (e) {
+    if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return
+    e.preventDefault()
+    toggleQuickMenu(true)
+  })
+  return group
+}
+function positionQuickMenu() {
+  if (quickMenu.hidden) return
+  var rect = img.getBoundingClientRect()
+  var vp = viewport()
+  var x = rect.left + rect.width / 2, y = rect.top + rect.height / 2
+  var side = x < vp.w / 2 ? 1 : -1
+  var radius = clamp(rect.width / 2 + 33, 64, Math.max(64, Math.min(vp.w, vp.h) / 3))
+  var margin = 30 // 按钮半径 22px，加上可见边距
+  var tilt = clamp((margin + radius - y) / radius, 0, 1) - clamp((y + margin + radius - vp.h) / radius, 0, 1)
+  var points = [-60, 0, 60].map(function (angle) {
+    var rad = (angle + tilt * 55) * Math.PI / 180
+    return { x: side * radius * Math.cos(rad), y: radius * Math.sin(rad) }
+  })
+  // 整段弧线一起挪入可用区域，贴角时也保持按钮间距。
+  var xs = points.map(function (p) { return p.x }), ys = points.map(function (p) { return p.y })
+  x = clamp(x, margin - Math.min.apply(null, xs), vp.w - margin - Math.max.apply(null, xs))
+  y = clamp(y, margin - Math.min.apply(null, ys), vp.h - margin - Math.max.apply(null, ys))
+  quickMenu.style.left = x + 'px'
+  quickMenu.style.top = y + 'px'
+  var first = points[0], last = points[2]
+  quickMenu.querySelector('.dshwv-quick-track path').setAttribute('d', 'M' + first.x + ' ' + first.y + ' A' + radius + ' ' + radius + ' 0 0 ' + (side > 0 ? 1 : 0) + ' ' + last.x + ' ' + last.y)
+  quickMenu.querySelectorAll('button').forEach(function (button, i) {
+    var p = points[i]
+    button.style.left = p.x + 'px'
+    button.style.top = p.y + 'px'
+    button.style.setProperty('--from-x', -p.x * .35 + 'px')
+    button.style.setProperty('--from-y', -p.y * .35 + 'px')
+  })
+}
+function closeQuickMenu(restoreFocus) {
+  if (quickMenu.hidden) return
+  quickMenu.hidden = true
+  root.classList.remove('dshwv-quick-open')
+  menuClosedAt = Date.now()
+  if (restoreFocus && !menuBtnHide) menuBtn.focus({ preventScroll: true })
+}
+function toggleQuickMenu(fromKeyboard) {
+  if (!quickMenu.hidden) { closeQuickMenu(true); return }
+  if (menuOpen) closeMenu()
+  quickMenu.hidden = false
+  root.classList.add('dshwv-quick-open')
+  positionQuickMenu()
+  quickMenu.querySelector('button').focus({ preventScroll: true, focusVisible: !!fromKeyboard })
+}
 var menuClosedAt = 0 // 最近一次关闭菜单的时刻(用于避免"关掉后同一次手势又把它长按打开")
 function toggleMenu() {
+  closeQuickMenu()
   // v865（issue #237 后半）：打开菜单时补读一次 size 配置（别的端/别的标签改过也能立刻生效）
   try { resyncSizeCfg() } catch (err) {}
   menuOpen = !menuOpen
@@ -21473,7 +21626,7 @@ function stopAudioCropPreview() {
 }
 function previewAudioCrop() {
   try {
-    if (!audioCropBuffer || !audioCropCtx) return
+    if (quickMuted || !audioCropBuffer || !audioCropCtx) return
     stopAudioCropPreview()
     var r = audioCropRange()
     // 从源 buffer 切片试听
@@ -21793,6 +21946,8 @@ function isWhaleHit(e) {
   }
 }
 function onDocPointerDown(e) {
+  if (quickMenu.contains(e.target)) return
+  if (!quickMenu.hidden && !(e.button === 2 && isWhaleHit(e))) closeQuickMenu()
   if (e.target && e.target.closest) {
     if (e.target.closest('.dshwv-pop') || e.target.closest('.dshwv-menu-btn')) return
     // 点击在面板/弹窗内部：交给面板自身逻辑处理
@@ -21852,6 +22007,7 @@ function onDocPointerUp(e) {
 }
 function onDocPointerCancel(e) { endDrag(e, false, true) }
 function onDocClickStopper(e) {
+  if (quickMenu.contains(e.target)) return
   // 只在鲸鱼命中区域拦截 click（保持透明区 pass-through）。
   // 持久注册（不随 endDrag 移除）——click 在 pointerup 之后派发，
   // 若在 endDrag 移除会导致 click 穿透到下方元素（如误打开文件）。
@@ -21869,15 +22025,16 @@ function onDocClickStopper(e) {
   if (!isWhaleHit(e)) return
   try { e.preventDefault(); e.stopPropagation() } catch (err) {}
 }
-// 电脑右键和菜单按钮打开同一菜单。移动端保留原来的长按手势。
+// 右键或触屏长按打开快捷操作，菜单按钮直达完整设置。
 function onDocContextMenu(e) {
   try {
     // 触摸端:原生 contextmenu(部分 Android 约 500ms 就补发)一律吞掉不触发,
     // 唤出时机统一由我们的长按计时决定,避免早于设定时长或重复开合
     if (touchDrag || (touchEndedAt > 0 && Date.now() - touchEndedAt < 1500) || longPressRecent()) {
-      if (menuBtnHide) e.preventDefault()
+      if (isWhaleHit(e)) e.preventDefault()
       return
     }
+    if (quickMenu.contains(e.target)) { e.preventDefault(); return }
     if (e.target && e.target.closest) {
       if (e.target.closest('.dshwv-pop') || e.target.closest('.dshwv-menu') || e.target.closest('.dshwv-menu-btn') ||
           e.target.closest('.dshwv-rolelist') || e.target.closest('.dshwv-audiolist') || e.target.closest('.dshwv-cropmask') ||
@@ -21888,7 +22045,7 @@ function onDocContextMenu(e) {
     }
     if (!isWhaleHit(e)) return
     e.preventDefault()
-    toggleMenu()
+    toggleQuickMenu()
   } catch (err) {}
 }
 document.addEventListener('pointerdown', onDocPointerDown, true)
@@ -21902,6 +22059,7 @@ document.addEventListener('contextmenu', onDocContextMenu, true)
 // 桌面鼠标不产生 touch 事件,原有 pointerdown/move/up 逻辑与透明区穿透完全不受影响。
 function widgetUiHit(target) {
   if (!target || !target.closest) return false
+  if (quickMenu.contains(target)) return true
   if (target.closest('.sw-dialog,.whale-settings')) return true
   return !!(target.closest('.dshwv-pop') || target.closest('.dshwv-menu') || target.closest('.dshwv-menu-btn') ||
     target.closest('.dshwv-rolelist') || target.closest('.dshwv-audiolist') || target.closest('.dshwv-cropmask') ||
@@ -21912,7 +22070,7 @@ function widgetUiHit(target) {
     target.closest('.dshwv-roleimport') || target.closest('.dshwv-audioimport'))
 }
 var touchDrag = null // 正在接管滚动的触摸(仅"起点命中鲸鱼"的那一次手势)
-// —— 移动端长按唤出菜单(v632):仅当开启「隐藏菜单按钮」时生效,替代电脑端的右键唤出 ——
+// 触摸鲸鱼本体时，长按展开快捷操作，移动则按拖拽处理。
 var TOUCH_LONG_PRESS_MS = 1500
 var TOUCH_LONG_PRESS_SLOP = 10 // 位移超过该像素即视为拖拽,取消长按
 var touchStartPt = null
@@ -21930,27 +22088,26 @@ function fireTouchLongPressMenu() {
   try { if (navigator && navigator.vibrate) navigator.vibrate(10) } catch (err) {}
   // 长按只用于唤出菜单:就地收尾当前拖拽(不移动鲸鱼),随后的抬手也不再触发 whaleClick
   try { if (drag && drag.active) endDrag({ clientX: touchNowPt ? touchNowPt.x : 0, clientY: touchNowPt ? touchNowPt.y : 0 }, false) } catch (err) {}
-  toggleMenu()
+  toggleQuickMenu()
 }
 function onDocTouchStart(e) {
   try {
     if (touchDrag) return
     if (!e.touches || e.touches.length !== 1) return
     // 挂件自身 UI(气泡/菜单/各类面板)不拦截:它们各有自己的点击与滚动需求
-    if (widgetUiHit(e.target)) return
+    // 手机上浏览器可能把鲸鱼中央的触点吸附到旁边的菜单按钮。短按仍开完整设置，长按统一开快捷操作。
+    var onMenuButton = menuBtn.contains(e.target)
+    if (!onMenuButton && widgetUiHit(e.target)) return
     var t = e.touches[0]
-    if (!isWhaleHit({ clientX: t.clientX, clientY: t.clientY })) return
+    if (!onMenuButton && !isWhaleHit({ clientX: t.clientX, clientY: t.clientY })) return
     touchDrag = { id: t.identifier }
     touchStartPt = { x: t.clientX, y: t.clientY }
     touchNowPt = { x: t.clientX, y: t.clientY }
-    // 长按唤出菜单：原本只在「隐藏菜单按钮」开启且菜单未打开时挂计时(位移超标即取消)。
-    // 触屏上默认配置(按钮永远不显形)就完全没有进菜单的路径 → 无 hover 的设备一律允许长按
-    // 唤出（issue #91 缺陷2）；桌面端行为不变。
-    if ((menuBtnHide || dshwvTouchUI()) && !menuOpen && (Date.now() - menuClosedAt > 600)) {
+    if (!menuOpen && quickMenu.hidden && (Date.now() - menuClosedAt > 600)) {
       cancelTouchLongPress()
       touchLongPressTimer = setTimeout(fireTouchLongPressMenu, TOUCH_LONG_PRESS_MS)
     }
-    try { e.preventDefault() } catch (err) {}
+    if (!onMenuButton) { try { e.preventDefault() } catch (err) {} }
     document.addEventListener('touchmove', onDocTouchMove, { capture: true, passive: false })
     document.addEventListener('touchend', onDocTouchEnd, true)
     document.addEventListener('touchcancel', onDocTouchEnd, true)
@@ -22166,6 +22323,7 @@ function applyAnchorPos() {
 }
 window.addEventListener('resize', function () {
   if (menuOpen) requestAnimationFrame(positionMenu)
+  if (!quickMenu.hidden) requestAnimationFrame(positionQuickMenu)
   if (state.h === null && state.v === null && applyAnchorPos()) return
   settle()
 })
