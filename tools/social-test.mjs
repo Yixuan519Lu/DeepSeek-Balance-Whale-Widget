@@ -23,14 +23,18 @@ for (const platform of ['tieba', 'bili']) {
           : { code: 0, data: { list: [{ bvid: id, title: '视频', desc: '简介内容' }] } })
       },
     })
-    async function run(method, selected) {
+    async function run(method, selected, query = '') {
       let status, data
-      await handler({ url: '/dsh-whale/social.json?platform=' + platform, method, body: JSON.stringify({ id: selected }) }, {
+      await handler({ url: '/dsh-whale/social.json?platform=' + platform + query, method, body: JSON.stringify({ id: selected }) }, {
         writeHead(code) { status = code }, end(text) { data = JSON.parse(text) },
       })
       return { status, data }
     }
+    assert.equal((await run('GET', null, '&snapshot=1')).data.items, null)
+    assert.equal(calls.length, 0)
     const feed = await run('GET')
+    assert.ok(feed.data.updatedAt > 0)
+    assert.deepEqual((await run('GET', null, '&snapshot=1')).data, feed.data)
     assert.equal(feed.status, 200)
     assert.match(feed.data.items[0].url, platform === 'tieba' ? /^https:\/\/tieba\.baidu\.com\// : /^https:\/\/www\.bilibili\.com\/video\//)
     assert.match((await run('POST', id)).data.summary, /简介摘录/)

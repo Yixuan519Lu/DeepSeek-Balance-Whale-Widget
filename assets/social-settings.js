@@ -1,3 +1,5 @@
+import { el, loadWhaleTheme, whaleDialog, watchSnapshots } from '/dsh-whale/social-ui.js'
+
 const settingsUrl = '/dsh-whale/social-settings.json'
 
 export async function settingsRequest(url, body, signal) {
@@ -9,31 +11,14 @@ export async function settingsRequest(url, body, signal) {
   return data
 }
 
-function el(parent, tag, text) {
-  const node = document.createElement(tag)
-  if (text) node.textContent = text
-  parent.appendChild(node)
-  return node
-}
-
 export function mountSettings(root, initialTab = '账号与连接') {
+  loadWhaleTheme()
   const lifetime = new AbortController()
   let current = initialTab
   let state
+  let recordsView
   const verified = new Map()
   root.classList.add('whale-settings')
-  const style = el(root, 'style')
-  style.textContent = [
-    '.whale-settings{color:inherit;font:inherit;max-width:640px}',
-    '.whale-settings nav,.whale-settings section{display:flex;flex-wrap:wrap;align-items:center;gap:8px}',
-    '.whale-settings nav{border-bottom:1px solid #8885;padding-bottom:8px}',
-    '.whale-settings button,.whale-settings a{font:inherit;cursor:pointer;padding:5px 10px}',
-    '.whale-settings button[aria-pressed=true]{font-weight:700;text-decoration:underline;text-underline-offset:4px}',
-    '.whale-settings section{border-bottom:1px solid #8884;padding:12px 0}',
-    '.whale-settings h4,.whale-settings label,.whale-settings small,.whale-settings output{width:100%;margin:2px 0}',
-    '.whale-settings input:not([type=checkbox]),.whale-settings textarea{display:block;width:100%;box-sizing:border-box;padding:6px;font:inherit}',
-    '.whale-settings [role=status]{min-height:1.5em;margin:8px 0;white-space:pre-wrap}',
-  ].join('\n')
   const nav = el(root, 'nav')
   nav.setAttribute('aria-label', '小鲸鱼设置分类')
   const status = el(root, 'div')
@@ -171,18 +156,28 @@ export function mountSettings(root, initialTab = '账号与连接') {
       })
     }
     const finds = section('鲸鱼最近逛到的内容')
-    for (const row of state.activity.finds) {
-      const card = el(finds,'div')
-      const a = el(card,'a',row.title)
-      a.href = row.url
-      a.target = '_blank'
-      a.rel = 'noopener noreferrer'
-      el(card,'p',row.description)
+    const feedList = el(finds, 'div')
+    const jobsList = el(section('任务与回复记录'), 'div')
+    let displayed
+    recordsView = snapshot => {
+      const signature = JSON.stringify(snapshot)
+      if (signature === displayed) return
+      displayed = signature
+      feedList.replaceChildren()
+      jobsList.replaceChildren()
+      for (const row of snapshot.finds) {
+        const card = el(feedList,'div')
+        const a = el(card,'a',row.title)
+        a.href = row.url
+        a.target = '_blank'
+        a.rel = 'noopener noreferrer'
+        el(card,'p',row.description)
+      }
+      if (!snapshot.finds.length) el(feedList,'small','后台浏览开启后，新发现会出现在这里。')
+      for (const row of snapshot.jobs) el(jobsList,'p',labels[row.id] + ' · ' + new Date(row.at).toLocaleString() + ' · ' + row.status)
+      for (const row of snapshot.replies) el(jobsList,'p',labels[row.channel] + ' · ' + new Date(row.at).toLocaleString() + ' · ' + row.state)
     }
-    if (!state.activity.finds.length) el(finds,'small','开启后，重新载入可查看新发现。')
-    const activity = section('任务与回复记录')
-    for (const row of state.activity.jobs) el(activity,'small',labels[row.id] + ' · ' + new Date(row.at).toLocaleString() + ' · ' + row.status)
-    for (const row of state.activity.replies) el(activity,'small',labels[row.channel] + ' · ' + new Date(row.at).toLocaleString() + ' · ' + row.state)
+    recordsView(state.activity)
   }
   async function qqPermissions() {
     const editor = section('QQ 群权限')
@@ -224,13 +219,13 @@ export function mountSettings(root, initialTab = '账号与连接') {
   const tabs = { '账号与连接': accounts, '人格与记忆': personality, '浏览与发言': browsing, '后台与聊天': background,
     'QQ 群权限': () => qqPermissions().catch(err => { if (!lifetime.signal.aborted && current === 'QQ 群权限') status.textContent = err.message }) }
   function render() {
+    recordsView = null
     nav.replaceChildren()
     page.replaceChildren()
     for (const tab of Object.keys(tabs)) {
       const btn = control(nav, tab, () => { current = tab; render() })
       btn.setAttribute('aria-pressed', String(tab === current))
     }
-    control(nav, '重新载入', reload)
     tabs[current]()
   }
   async function reload() {
@@ -242,22 +237,27 @@ export function mountSettings(root, initialTab = '账号与连接') {
   }
   status.textContent = '正在读取设置…'
   reload().catch(err => { if (!lifetime.signal.aborted) { status.textContent = err.message; control(nav, '重试', reload) } })
+  watchSnapshots(async () => {
+    const view = recordsView
+    if (!view || !root.isConnected) return
+    try {
+      const { activity } = await settingsRequest(settingsUrl + '?view=activity', null, lifetime.signal)
+      if (!lifetime.signal.aborted && view === recordsView) {
+        state.activity = activity
+        view(activity)
+      }
+    } catch (err) { if (!lifetime.signal.aborted && view === recordsView) status.textContent = err.message }
+  }, lifetime.signal)
   return () => { lifetime.abort(); root.replaceChildren() }
 }
 
 export function openSettings(initialTab) {
   const existing = document.querySelector('dialog[data-whale-settings]')
   if (existing) { existing.focus(); return }
-  const dialog = el(document.body, 'dialog')
-  dialog.dataset.whaleSettings = ''
-  dialog.setAttribute('aria-label', '小鲸鱼设置')
-  dialog.style.cssText = 'width:min(620px,94vw);max-height:80vh;box-sizing:border-box;padding:18px;border-radius:12px;color:CanvasText;background:Canvas;border:1px solid #8888'
-  const close = el(dialog, 'button', '关闭')
-  close.type = 'button'
-  close.style.float = 'right'
-  close.onclick = () => dialog.close()
-  el(dialog, 'h3', '小鲸鱼设置')
-  const dispose = mountSettings(el(dialog, 'div'), initialTab)
+  const { dialog } = whaleDialog('whaleSettings', '小鲸鱼设置')
+  const scroll = el(dialog, 'div')
+  scroll.className = 'sw-scroll'
+  const dispose = mountSettings(scroll, initialTab)
   dialog.addEventListener('close', () => { dispose(); dialog.remove() }, { once: true })
   dialog.showModal()
 }

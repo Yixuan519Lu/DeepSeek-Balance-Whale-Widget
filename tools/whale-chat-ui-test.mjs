@@ -23,6 +23,15 @@ async function exercise() {
     throw Error(label)
   }
   const button = (root, text) => [...root.querySelectorAll('button')].find(node => node.textContent === text)
+  const tap = (dialog, outside, endOutside = outside) => {
+    const rect = dialog.getBoundingClientRect()
+    const dispatch = (type, out) => dialog.dispatchEvent(new PointerEvent(type, {
+      pointerId: 1, isPrimary: true, bubbles: true, clientX: out ? rect.left - 3 : rect.left + 8, clientY: rect.top + 5,
+    }))
+    dispatch('pointerdown', outside)
+    dispatch('pointerup', endOutside)
+    dispatch('click', endOutside)
+  }
   const menu = await wait('widget menu', () => document.querySelector('.dshwv-menu-btn'))
   menu.click()
   const launch = await wait('chat entry in open menu', () => button(document.querySelector('.dshwv-menu-open') || document.createElement('div'), '和鲸鱼聊天'))
@@ -37,7 +46,11 @@ async function exercise() {
   }
   await send('去逛贴吧', '纸飞机')
   await send('今天逛了什么？', '今天的浏览记录有 1 条')
-  button(chat, '关闭').click()
+  if (button(chat, '关闭') || !chat.querySelector('article[data-speaker=user]')) throw Error('chat bubble layout')
+  tap(chat, false)
+  tap(chat, false, true)
+  if (!chat.open) throw Error('inside or dragged selection dismissed chat')
+  tap(chat, true)
   menu.click()
   launch.click()
   await wait('reopened chat', () => chat.open)
@@ -51,7 +64,8 @@ async function exercise() {
   const panel = settings.closest('dialog')
   button(panel, '保存人设').click()
   await wait('saved from settings', () => panel.querySelector('[role=status]').textContent === '已保存')
-  button(panel, '关闭').click()
+  tap(panel, true)
+  if (!chat.open) throw Error('nested panel dismissed chat')
   await send('查看设置', '我叫圆鲸')
   button(chat, '小鲸鱼设置').click()
   const qqTab = await wait('settings tabs', () => button(document.querySelector('[data-whale-settings]') || document.body, 'QQ 群权限'))
@@ -71,8 +85,29 @@ async function exercise() {
   permissions.querySelector('select').value = 'chat'
   button(permissions, '保存成员权限').click()
   await wait('member restored to chat', () => permissions.textContent.includes('可对话 · 机器人 42'))
-  button(permissions, '关闭').click()
+  tap(permissions, true)
   await send('QQ群 42 group1 授权 member1 主人', '请在「小鲸鱼设置 → QQ 群权限」修改')
+  tap(chat, true)
+  for (const entry of ['逛贴吧', '刷 B 站']) {
+    menu.click()
+    button(document.querySelector('.dshwv-menu-open'), entry).click()
+    const feed = await wait(entry, () => document.querySelector('[data-whale-browser][open] details')?.closest('dialog'))
+    if (button(feed, '关闭') || button(feed, '刷新列表')) throw Error('unexpected feed controls')
+    const card = feed.querySelector('details')
+    card.open = true
+    card.querySelector('.sw-draft > summary').click()
+    const draft = card.querySelector('textarea')
+    draft.value = '我的草稿'
+    draft.dispatchEvent(new Event('input'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait('host snapshot requested', () => performance.getEntriesByType('resource').some(row => row.name.includes('platform=' + (entry === '逛贴吧' ? 'tieba' : 'bili') + '&snapshot=1')))
+    if (!card.open || !draft.isConnected || draft.value !== '我的草稿') throw Error('snapshot interrupted editing')
+    card.open = false
+    await wait('new feed after folding', () => feed.querySelector('summary')?.textContent.includes('新条目'))
+    if (getComputedStyle(feed).display !== 'flex') throw Error('theme did not load')
+    tap(feed, true)
+    await wait('feed cleanup', () => !feed.isConnected)
+  }
 }
 
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {
@@ -85,14 +120,19 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
     request: async (_, { body }) => Response.json({ choices: [{ message: { content: JSON.parse(body).messages.some(m => m.role === 'assistant' && m.content.includes('纸飞机')) ? '接着聊纸飞机' : '上下文缺失' } }] }),
   })
   const settings = settingsHandler({ store: profile, activity, readBody, accounts: connections({ resolve: async () => null }, async () => '') })
-  const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js' }
+  const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
+    '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/social-browser.js': 'social-browser.js' }
   const result = Promise.withResolvers()
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost').pathname
     if (url === '/dsh-whale/chat.json') return chat(req, res)
     if (url === '/dsh-whale/social-settings.json') return settings(req, res)
+    if (url === '/dsh-whale/social.json') {
+      res.setHeader('Content-Type', 'application/json')
+      return res.end(JSON.stringify({ items: [{ id: '42', title: req.url.includes('snapshot=1') ? '新条目' : '原条目', description: '简介', url: 'https://example.com/' }] }))
+    }
     if (Object.hasOwn(files, url)) {
-      res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
+      res.setHeader('Content-Type', url.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8')
       return res.end(fs.readFileSync(new URL('../assets/' + files[url], import.meta.url)))
     }
     if (url === '/done') { result.resolve(await readBody(req)); return res.end() }
