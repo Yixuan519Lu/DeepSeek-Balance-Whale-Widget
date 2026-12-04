@@ -656,8 +656,19 @@ var css = [
   '.dshwv-menu-btn span{display:block;width:14px;height:2px;background:#fff;border-radius:1px}',
   '.dshwv-menu-btn:hover{background:#203170}',
   '.dshwv-menu-btn-hidden{visibility:hidden;pointer-events:none}',
-  '.dshwv-menu{position:fixed;min-width:196px;max-width:min(340px,calc(100vw - 24px));box-sizing:border-box;background:rgba(255,255,255,.92);border:1px solid rgba(32,49,112,.35);border-radius:10px;padding:10px 12px 0;opacity:0;transform:scale(.96) translateY(10px);transform-origin:top right;transition:opacity .22s ease,transform .22s cubic-bezier(.34,1.3,.6,1);pointer-events:none;z-index:10000;box-shadow:0 6px 18px rgba(0,0,0,.18);color-scheme:light}',
-  '.dshwv-menu.dshwv-menu-open{opacity:1;transform:scale(1) translateY(0);pointer-events:auto}',
+  `.dshwv-menu {
+    --wh-menu-ink: #203170; --wh-menu-line: #cfdaec; --wh-menu-wash: #eef3fb;
+    position: fixed; z-index: 10000; display: flex; flex-direction: column;
+    width: min(300px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px);
+    box-sizing: border-box; padding: 10px 10px 3px; border: 1px solid #b8c7e1; border-radius: 16px;
+    background: #fbfcff; color: var(--wh-menu-ink); color-scheme: light;
+    box-shadow: 0 8px 28px #20317024, 0 2px 6px #2031700d;
+    font: 13px/1.4 system-ui, "Microsoft YaHei", sans-serif;
+    visibility: hidden; opacity: 0; pointer-events: none; transform: scale(.98) translateY(4px);
+    transition: opacity .15s ease, transform .15s ease, visibility 0s .15s;
+  }
+  .dshwv-menu.dshwv-menu-open { visibility: visible; opacity: 1; transform: none; pointer-events: auto; transition-delay: 0s; }
+  @media (prefers-reduced-motion: reduce) { .dshwv-menu { transition: none; } }`,
   '.dshwv-menu-row{display:flex;align-items:center;gap:8px;margin:5px 0;color:#203170;font-size:12px;white-space:nowrap}',
   '.dshwv-range{flex:1;min-width:0;accent-color:#203170}',
   '.dshwv-number{width:44px;border:1px solid rgba(32,49,112,.4);border-radius:6px;padding:2px 4px;font-size:12px;color:#203170;background:#fff;box-sizing:border-box}',
@@ -999,7 +1010,7 @@ var css = [
   // 用量记录子面板 / 更多消费记录窗口
   '.dshwv-usagepanel{position:fixed;z-index:26020;background:#fff;border:1px solid rgba(32,49,112,.35);border-radius:10px;box-shadow:0 8px 22px rgba(15,23,42,.22);padding:10px 12px;color-scheme:light;max-height:70vh;overflow-y:auto}',
   // 用量作为主菜单内的子界面
-  '.dshwv-menuview{display:block}',
+  '.dshwv-menuview{display:block;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b5c7e2 transparent}',
   '.dshwv-usage-sub{display:none;max-height:min(70vh,560px);overflow-y:auto;padding-right:2px;padding-bottom:12px;width:100%;box-sizing:border-box}',
   '.dshwv-usage-back{border:none;background:none;color:#203170;font-size:12px;font-weight:600;cursor:pointer;padding:0 0 2px;text-align:left;width:100%}',
   '.dshwv-usage-back:hover{color:#2f4488;text-decoration:underline}',
@@ -1041,9 +1052,53 @@ var css = [
   '.dshwv-msgtext{width:100%;box-sizing:border-box;border:1px solid rgba(32,49,112,.4);border-radius:6px;padding:5px 7px;font-size:12px;color:#203170;background:#fff;resize:vertical;min-height:60px}',
   '.dshwv-usage-more{display:block;width:100%;margin-top:4px;border:1px dashed rgba(32,49,112,.5);border-radius:8px;background:transparent;color:#203170;font-size:12px;padding:5px;cursor:pointer}',
   '.dshwv-usage-more:hover{background:rgba(32,49,112,.08)}',
-  '.dshwv-menu .dshwv-social-menu{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:6px 0}',
-  '.dshwv-social-menu button{padding:6px 4px;border-radius:9px;border:1px solid #b8d6e8;background:#eaf5fc;color:#185478;font:600 12px/1.4 system-ui;cursor:pointer}',
-  '.dshwv-social-menu button:hover{background:#d7ecfa}.dshwv-social-menu .dshwv-social-chat{background:#175e8b;color:white;border-color:#175e8b}.dshwv-social-menu .dshwv-social-chat:hover{background:#114a71}',
+  `.dshwv-menu .dshwv-social-menu {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 0 0 9px;
+  }
+  .dshwv-menuview button, .dshwv-menu .dshwv-ledger-nav button {
+    box-sizing: border-box; margin: 0; min-height: 28px; padding: 3px 8px;
+    border: 1px solid var(--wh-menu-line); border-radius: 8px; background: var(--wh-menu-wash);
+    color: var(--wh-menu-ink); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.35;
+    cursor: pointer;
+  }
+  .dshwv-menuview button:hover { background: #e1eafa; border-color: #acbfdf; }
+  .dshwv-menuview :focus-visible, .dshwv-ledger-nav button:focus-visible {
+    outline: 2px solid #537db3; outline-offset: -2px;
+  }
+  .dshwv-social-menu .dshwv-social-chat {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 6px 13px 6px 8px; min-height: 47px; border-radius: 11px;
+    background: #e7effb; font-size: 15px; font-weight: 700;
+  }
+  .dshwv-social-chat img { display: block; width: 34px; height: 34px; object-fit: contain; }
+  .dshwv-social-chat .dshwv-menu-face { margin-left: auto; color: #526b9c; font: 500 14px/1.2 system-ui,sans-serif; }
+  .dshwv-menu-face::before { content: attr(data-face); }
+  .dshwv-social-menu button:disabled { opacity: .65; cursor: wait; }
+  .dshwv-widget-settings { min-width: 0; margin: 0; padding: 2px 10px 6px; border: 1px solid var(--wh-menu-line); border-radius: 11px; background: white; }
+  .dshwv-widget-settings legend { padding: 0 5px; margin-left: -2px; color: #52678e; font-size: 11px; font-weight: 650; }
+  .dshwv-widget-settings .dshwv-menu-row { gap: 7px; min-height: 29px; margin: 3px 0; color: var(--wh-menu-ink); font-size: 12px; }
+  .dshwv-widget-settings .dshwv-menu-row > :first-child { min-width: 6em; }
+  .dshwv-widget-settings .dshwv-menu-sep { background: #e1e8f3; margin: 6px 0; }
+  .dshwv-widget-settings .dshwv-range { margin: 0; accent-color: #354c89; }
+  .dshwv-widget-settings .dshwv-number { height: 27px; width: 43px; padding: 2px 5px; border: 1px solid var(--wh-menu-line); border-radius: 7px; }
+  .dshwv-widget-settings .dshwv-number:disabled { opacity: 1; color: #65748a; background: #f2f4f8; }
+  .dshwv-widget-settings .dshwv-check {
+    appearance: none; box-sizing: border-box; width: 29px; height: 17px; margin: 0; padding: 2px;
+    border: 1px solid #8194b4; border-radius: 12px; background: #e3eaf4; cursor: pointer;
+  }
+  .dshwv-widget-settings .dshwv-check::before { content: ""; display: block; width: 11px; height: 11px; border-radius: 50%; background: #576c8e; }
+  .dshwv-widget-settings .dshwv-check:checked { background: #354c89; border-color: #354c89; }
+  .dshwv-widget-settings .dshwv-check:checked::before { background: white; transform: translateX(12px); }
+  @media (forced-colors: active) { .dshwv-widget-settings .dshwv-check { appearance: auto; } .dshwv-widget-settings .dshwv-check::before { display: none; } }
+  .dshwv-menu .dshwv-ledger-nav { margin-top: 8px; }
+  .dshwv-menu .dshwv-ledger-nav button { min-height: 31px; border-color: var(--wh-menu-ink); background: var(--wh-menu-ink); color: white; }
+  .dshwv-menu .dshwv-ledger-nav button:hover { background: #304781; }
+  .dshwv-menu .dshwv-ver { flex: none; opacity: 1; color: #5c6c8c; }
+  @media (max-width: 310px) {
+    .dshwv-widget-settings { padding-inline: 6px; }
+    .dshwv-widget-settings .dshwv-menu-row { gap: 4px; flex-wrap: wrap; }
+    .dshwv-widget-settings .dshwv-menu-row > :first-child { min-width: auto; }
+  }`,
   '.dshwv-usage-mask{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:22000;display:flex;align-items:center;justify-content:center;color-scheme:light}',
   '.dshwv-resmask{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:20300;display:flex;align-items:center;justify-content:center;color-scheme:light}',
   '.dshwv-usage-card{position:relative;background:#fff;border-radius:12px;width:min(560px,92vw);max-height:82vh;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.3)}',
@@ -1356,11 +1411,17 @@ var menuBtn = document.createElement('button')
 menuBtn.type = 'button'
 menuBtn.className = 'dshwv-menu-btn'
 menuBtn.title = '菜单'
+menuBtn.setAttribute('aria-expanded', 'false')
 menuBtn.innerHTML = '<span></span><span></span><span></span>'
 menuBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleMenu() })
 
 var menuBox = document.createElement('div')
 menuBox.className = 'dshwv-menu'
+var widgetSettings = document.createElement('fieldset')
+widgetSettings.className = 'dshwv-widget-settings'
+var widgetLegend = document.createElement('legend')
+widgetLegend.textContent = '挂件设置'
+widgetSettings.appendChild(widgetLegend)
 // v790（用户要求）：菜单底部一行版本小字（塞进菜单既有的 10px 下边距，不改变菜单高度）。
 //   文案由宿主下发：发布版 = 当前版本；开发版 = 下一个补丁号 + beta（见宿主 versionLabelOf）。
 var menuVerEl = document.createElement('div')
@@ -1391,8 +1452,16 @@ function menuRow() {
   r.className = 'dshwv-menu-row'
   return r
 }
+function menuSwitchLabel(text, input, id) {
+  var label = document.createElement('label')
+  input.id = id
+  label.htmlFor = id
+  label.textContent = text
+  return label
+}
 var scaleInput = document.createElement('input')
 scaleInput.type = 'range'
+scaleInput.setAttribute('aria-label', '挂件大小')
 scaleInput.min = String(MIN_SCALE)
 scaleInput.max = String(MAX_SCALE)
 scaleInput.step = '0.1'
@@ -1400,6 +1469,7 @@ scaleInput.className = 'dshwv-range'
 scaleInput.value = '1.5'
 var scaleNumber = document.createElement('input')
 scaleNumber.type = 'number'
+scaleNumber.setAttribute('aria-label', '挂件大小档位')
 scaleNumber.min = '1'
 scaleNumber.max = '20'
 scaleNumber.step = '1'
@@ -2082,19 +2152,19 @@ var soundPanelBtn = document.createElement('button')
 soundPanelBtn.type = 'button'
 soundPanelBtn.className = 'dshwv-roleimport'
 soundPanelBtn.style.flex = '1'
-soundPanelBtn.textContent = '音效/提示泡泡设置'
+soundPanelBtn.textContent = '打开设置'
 soundPanelBtn.title = '提示与音效设置：按压音量/音效组、每轮消耗提示、提问提示、授权提示'
 soundPanelBtn.addEventListener('click', function (e) { e.stopPropagation(); openSoundSettingsPanel() })
 row2.appendChild(soundPanelBtn)
 var row6 = menuRow()
-row6.appendChild(menuLabel('气泡全局开关'))
+row6.appendChild(menuSwitchLabel('气泡总开关', bubbleToggle, 'dshwv-menu-bubbles'))
 row6.appendChild(bubbleToggle)
 // —— 自定义泡泡：主编辑窗口(点击队列/模块) ——
 var bubbleCustomBtn = document.createElement('button')
 bubbleCustomBtn.type = 'button'
 bubbleCustomBtn.className = 'dshwv-roleimport'
 bubbleCustomBtn.style.flex = '1'
-bubbleCustomBtn.textContent = '按压泡泡设置'
+bubbleCustomBtn.textContent = '编辑按压气泡'
 bubbleCustomBtn.title = '打开“按压泡泡设置”（按压时的泡泡内容与队列）'
 bubbleCustomBtn.addEventListener('click', function (e) { e.stopPropagation(); openBubbleEditor() })
 row6.appendChild(bubbleCustomBtn)
@@ -2113,7 +2183,7 @@ turnCostCustomBtn.title = '自定义每轮消耗提示内容(金额用 {cost})�
 turnCostCustomBtn.addEventListener('click', function (e) { e.stopPropagation(); usageAlertBudgetEditor('cost', null) })
 row7.appendChild(turnCostCustomBtn)
 var row9 = menuRow()
-row9.appendChild(menuLabel('避让滚动条'))
+row9.appendChild(menuSwitchLabel('避让滚动条', scrollGapToggle, 'dshwv-menu-scroll-gap'))
 row9.appendChild(scrollGapToggle)
 row9.appendChild(menuLabel('宽度'))
 row9.appendChild(scrollGapInput)
@@ -2145,10 +2215,7 @@ roleFileInput.style.display = 'none'
 roleBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleRolePanel() })
 roleImportBtn.addEventListener('click', function (e) { e.stopPropagation(); roleFileInput.click() })
 roleFileInput.addEventListener('change', function () { onRoleFileChosen(roleFileInput) })
-menuBox.appendChild(rowRole)
-menuBox.appendChild(row1)
-menuBox.appendChild(row2)
-menuBox.appendChild(row6)
+widgetSettings.append(rowRole, row1, row2, row6)
 // v762：「每轮消耗提示」整行**不再挂到主菜单**（菜单里已再无此行，配置入口移进「全局设置」面板）。
 // ⚠️ row7 及其内部控件（turnCostToggle / turnCostCustomBtn）的创建**必须原样保留**：
 //    turnCostToggle 仍被 OPEN 时的状态同步与 setTurnCostOn() 引用，**取消挂载 ≠ 删除创建**。
@@ -2174,8 +2241,7 @@ try {
     taskEndWrapEl.style.maxWidth = '120px'
   }
 } catch (err) {}
-menuBox.appendChild(menuSep1)
-menuBox.appendChild(row9)
+widgetSettings.append(menuSep1, row9)
 // —— 吸附与翻转：自定义按钮（打开吸附/翻转设置弹窗），放在“避让滚动条”下一行 ——
 var rowSnap = menuRow()
 var snapRowLabel = document.createElement('span')
@@ -2188,7 +2254,7 @@ snapCustomBtn.title = '自定义各边吸附区宽度与翻转线位置'
 snapCustomBtn.addEventListener('click', function (e) { e.stopPropagation(); openSnapModal() })
 rowSnap.appendChild(snapRowLabel)
 rowSnap.appendChild(snapCustomBtn)
-menuBox.appendChild(rowSnap)
+widgetSettings.appendChild(rowSnap)
 // —— 隐藏菜单按钮:开启后右键/长按小鲸鱼可唤出菜单(位置与按钮唤出一致) ——
 var menuHideToggle = document.createElement('input')
 menuHideToggle.type = 'checkbox'
@@ -2197,9 +2263,9 @@ menuHideToggle.checked = false
 menuHideToggle.title = '启用后隐藏挂件上的菜单按钮;电脑端右键、手机端长按小鲸鱼可唤出菜单(位置不变)'
 menuHideToggle.addEventListener('change', function () { setMenuBtnHide(menuHideToggle.checked) })
 var rowHide = menuRow()
-rowHide.appendChild(menuLabel('隐藏菜单按钮'))
+rowHide.appendChild(menuSwitchLabel('隐藏菜单按钮', menuHideToggle, 'dshwv-menu-hide-button'))
 rowHide.appendChild(menuHideToggle)
-menuBox.appendChild(rowHide)
+widgetSettings.appendChild(rowHide)
 // —— Codex 本机统计开关（issue #116）：v748 起**从主菜单挪进「Codex 模型的设置子菜单」** ——
 // 主菜单不再有这一项（它对没配 Codex 模型的用户没有意义）。宿主侧同样按"有没有 Codex 模型"兜底：
 // 没配 → 默认关闭、完全不扫 ~/.codex/sessions。这里只保留一个"当前挂载的那个复选框"的引用，
@@ -2222,12 +2288,12 @@ resOpenBtn.type = 'button'
 resOpenBtn.className = 'dshwv-usage-more'
 resOpenBtn.style.flex = '1'
 resOpenBtn.style.margin = '0'
-resOpenBtn.textContent = '管理'
+resOpenBtn.textContent = '管理素材'
 resOpenBtn.title = '集中管理当前导入插件的图片与音频资源'
 resOpenBtn.addEventListener('click', function (e) { e.stopPropagation(); openResManager() })
-rowRes.appendChild(menuLabel('资源管理'))
+rowRes.appendChild(menuLabel('图片与音频'))
 rowRes.appendChild(resOpenBtn)
-menuBox.appendChild(rowRes)
+widgetSettings.appendChild(rowRes)
 
 // Social browsing uses the current web session; platform sign-in stays on the original site.
 var socialRow = menuRow()
@@ -2235,25 +2301,36 @@ socialRow.classList.add('dshwv-social-menu')
 function socialEntry(label, open) {
   var entry = document.createElement('button')
   entry.type = 'button'
-  entry.textContent = label
+  var caption = menuLabel(label)
+  entry.appendChild(caption)
   entry.onclick = async function () {
     entry.disabled = true
     try {
       await open()
       closeMenu()
-      entry.textContent = label
-    } catch { entry.textContent = label + ' · 重试' }
+      caption.textContent = label
+    } catch { caption.textContent = label + ' · 重试' }
     finally { entry.disabled = false }
   }
   socialRow.appendChild(entry)
   return entry
 }
-socialEntry('和鲸鱼聊天', async function () { (await import('/dsh-whale/chat.js')).openChat() }).className = 'dshwv-social-chat'
-socialEntry('小鲸鱼设置', async function () { (await import('/dsh-whale/social-settings.js')).openSettings() })
+var chatEntry = socialEntry('和鲸鱼聊天', async function () { (await import('/dsh-whale/chat.js')).openChat() })
+chatEntry.className = 'dshwv-social-chat'
+var chatPortrait = document.createElement('img')
+chatPortrait.src = '/dsh-whale/avatar.png'
+chatPortrait.alt = ''
+chatEntry.prepend(chatPortrait)
+var menuFace = document.createElement('span')
+menuFace.className = 'dshwv-menu-face'
+menuFace.setAttribute('aria-hidden', 'true')
+menuFace.dataset.face = '(｡•ᴗ•｡)'
+chatEntry.appendChild(menuFace)
 ;[['tieba', '逛贴吧'], ['bili', '刷 B 站']].forEach(function (entry) {
   socialEntry(entry[1], async function () { (await import('/dsh-whale/social-browser.js')).openSocialBrowser(entry[0]) })
 })
-menuBox.appendChild(socialRow)
+socialEntry('小鲸鱼设置', async function () { (await import('/dsh-whale/social-settings.js')).openSettings() })
+menuBox.append(socialRow, widgetSettings)
 // —— 用量记录:底部固定动作行由「用量记录 / ‹ 返回」共用(见下方 nav 行) ——
 
 // ===== 用量记录(主菜单内的子界面,不跳新页面)+ “更多消费记录”窗口 =====
@@ -2321,6 +2398,7 @@ menuBox.appendChild(usageArea)
 usageArea.appendChild(usagePanel)
 // 底部固定动作行:始终可见;主菜单态=「用量记录」,用量态=「‹ 返回」
 var usageNavRow = menuRow()
+usageNavRow.classList.add('dshwv-ledger-nav')
 usageNavRow.style.flex = '0 0 auto'
 // v790（用户要求）：把最下方这个按钮行的**下边距**让给版本小字（5px → 0）。
 // 与菜单 padding-bottom 10 → 4 合起来正好腾出 11px = 版本行高 ⇒ 菜单总高不变（不会多占一行）。
@@ -19916,6 +19994,7 @@ function toggleMenu() {
   menuOpen = !menuOpen
   if (menuOpen) positionMenu()
   menuBox.classList.toggle('dshwv-menu-open', menuOpen)
+  menuBtn.setAttribute('aria-expanded', String(menuOpen))
   if (menuOpen && !menuBtnHide) menuBtn.classList.add('dshwv-menu-btn-visible')
   // 汉堡按钮关闭菜单时同样复位用量子界面(用量态时滑回主菜单态,
   // 主菜单态时 hideUsageSub 守卫直接返回),避免下次打开仍停留在用量视图
@@ -19925,6 +20004,7 @@ function closeMenu() {
   menuOpen = false
   menuClosedAt = Date.now()
   menuBox.classList.remove('dshwv-menu-open')
+  menuBtn.setAttribute('aria-expanded', 'false')
   closeRolePanel()
   closeAudioGroupPanel()
   closeUsagePanel()
@@ -19985,23 +20065,18 @@ function positionMenu() {
     var b = menuBtn.getBoundingClientRect()
     var vp = viewport()
     var onLeft = r.left + r.width / 2 < vp.w / 2
-    // 菜单出现在按钮上方，锚定在按钮一侧：
-    // 右侧 → 菜单右下角对齐按钮右上角；左侧 → 菜单左下角对齐按钮左上角
-    if (onLeft) {
-      menuBox.style.left = b.left + 'px'
-      menuBox.style.right = 'auto'
-      menuBox.style.transformOrigin = 'bottom left'
-    } else {
-      menuBox.style.right = (vp.w - b.right) + 'px'
-      menuBox.style.left = 'auto'
-      menuBox.style.transformOrigin = 'bottom right'
-    }
-    // 菜单底边悬在鲸鱼素材顶部上方：素材占挂件底部 59.45% 高度，
-    // 其顶部位于 root 底部往上 59.45% 处（= 距顶部 40.55%）。按钮顶边在
-    // 素材顶部下方 4px，若菜单底边对齐按钮顶边会压住素材顶部，导致被菜单遮挡。
+    if (menuBox.style.width) menuBox.style.maxWidth = Math.min(parseFloat(menuBox.style.width), vp.w - 16) + 'px'
+    var width = menuBox.offsetWidth, height = menuBox.offsetHeight
+    var left = onLeft ? b.left : b.right - width
     var assetTop = r.bottom - r.height * 0.5945
-    menuBox.style.bottom = (vp.h - assetTop) + 6 + 'px'
-    menuBox.style.top = 'auto'
+    var top = assetTop - 6 - height
+    var below = top < 8 && r.bottom + height + 14 <= vp.h
+    if (below) top = r.bottom + 6
+    menuBox.style.left = Math.max(8, Math.min(left, vp.w - width - 8)) + 'px'
+    menuBox.style.right = 'auto'
+    menuBox.style.top = Math.max(8, Math.min(top, vp.h - height - 8)) + 'px'
+    menuBox.style.bottom = 'auto'
+    menuBox.style.transformOrigin = (below ? 'top ' : 'bottom ') + (onLeft ? 'left' : 'right')
   } catch (err) {}
 }
 
@@ -22090,6 +22165,7 @@ function applyAnchorPos() {
   } catch (err) { return false }
 }
 window.addEventListener('resize', function () {
+  if (menuOpen) requestAnimationFrame(positionMenu)
   if (state.h === null && state.v === null && applyAnchorPos()) return
   settle()
 })
