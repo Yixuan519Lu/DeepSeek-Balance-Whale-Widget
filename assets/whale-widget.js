@@ -6665,8 +6665,9 @@ function resRenderData(wrap, roles, bubbleImgs, audio) {
     roles.forEach(function (r) {
       anyImg = true
       var isDefault = r.id === 'default'
-      var tag = resMkTag(isDefault ? '默认角色' : '自定义角色', isDefault)
-      imgEnt.body.appendChild(resImgRow(r.url, r.name || r.id, '', [tag, resMkDel('删除', isDefault, function () { resDelRole(r.id) })]))
+      var builtin = isDefault || r.builtin
+      var tag = resMkTag(isDefault ? '默认角色' : (builtin ? '内置角色' : '自定义角色'), builtin)
+      imgEnt.body.appendChild(resImgRow(r.url, r.name || r.id, '', [tag, resMkDel('删除', builtin, function () { resDelRole(r.id) })]))
     })
     bubbleImgs.forEach(function (im) {
       anyImg = true
@@ -13567,7 +13568,7 @@ function confirmGifRole() {
           // 自动切换到刚导入的角色
           var newest = null
           for (var i = 0; i < roleList.length; i++) {
-            if (roleList[i].id !== 'default' && (!newest || roleList[i].createdAt > newest.createdAt)) newest = roleList[i]
+            if (!roleList[i].builtin && roleList[i].id !== 'default' && (!newest || roleList[i].createdAt > newest.createdAt)) newest = roleList[i]
           }
           if (newest) applyRole(newest.id, newest.name, roleUrl(newest.id))
         }
@@ -20156,6 +20157,7 @@ function renderRolePanel() {
       item.className = 'dshwv-roleitem' + (currentRole.id === r.id ? ' dshwv-roleitem-cur' : '')
       var thumb = document.createElement('img')
       thumb.className = 'dshwv-rolethumb'
+      thumb.loading = 'lazy'
       thumb.src = r.url
       thumb.alt = ''
       thumb.draggable = false
@@ -20183,7 +20185,7 @@ function renderRolePanel() {
         togglePin(r.id, !r.pinned)
       })
       item.appendChild(pin)
-      if (r.id !== 'default') {
+      if (!r.builtin && r.id !== 'default') {
         var del = document.createElement('button')
         del.type = 'button'
         del.className = 'dshwv-roledel'
@@ -20572,7 +20574,7 @@ function confirmCrop() {
           // 自动切换到刚导入的角色（取最新的非 default 角色）
           var newest = null
           for (var i = 0; i < roleList.length; i++) {
-            if (roleList[i].id !== 'default' && (!newest || roleList[i].createdAt > newest.createdAt)) newest = roleList[i]
+            if (!roleList[i].builtin && roleList[i].id !== 'default' && (!newest || roleList[i].createdAt > newest.createdAt)) newest = roleList[i]
           }
           if (newest) applyRole(newest.id, newest.name, roleUrl(newest.id))
         }
