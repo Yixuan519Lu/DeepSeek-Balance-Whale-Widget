@@ -8,6 +8,7 @@ import { profileStore } from '../lib/whale-profile.mjs'
 import { activityStore, activityRunner } from '../lib/social-activity.mjs'
 import { whaleChat } from '../lib/whale-chat.mjs'
 import { qqGroupChat } from '../lib/qq-group-chat.mjs'
+import { whaleLife } from '../lib/whale-life.mjs'
 import { callTool, completion, fixtureReply } from './chat-model-fixture.mjs'
 import { qqGrant } from '../lib/qq-permissions.mjs'
 import { settingsHandler } from '../lib/whale-connections.mjs'
@@ -16,11 +17,12 @@ function fixture(t, options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-qq-acl-'))
   const profile = profileStore(dir), activity = activityStore(dir)
   const actor = { appId: '42', group: 'group1', member: 'leader' }
-  const item = { id: '42', title: '纸飞机', description: '公开榜单', url: 'https://tieba.baidu.com/' }
+  const item = { id: 'BV1234567890', title: '纸飞机', description: '公开榜单', url: 'https://www.bilibili.com/video/BV1234567890/' }
   let at = Date.now() + 1000, seq = 0
   const now = () => at
   const sent = [], prompts = [], feeds = []
   const deps = { profile, activity, now, resolveKey: async () => 'test', account: async () => ({ binding: 'test-bot' }),
+    life:{watchGroup:async(_,id)=>({bvid:id,title:item.title,summary:'只取到公开简介',coverage:{}})},
     browse: async id => { feeds.push(id); return [item] },
     request: async (_, init) => { const payload = JSON.parse(init.body); prompts.push(payload); return completion(fixtureReply(payload)) }, ...options }
   const adapter = { respond: qqGroupChat(deps), send: async (e, text, canSend) => { if (canSend()) sent.push({ e, text }) } }
@@ -84,7 +86,7 @@ test('only the owner can browse either platform or access this group’s diary',
   assert.match(sent.at(-1).text, /纸飞机/)
   assert.doesNotMatch(sent.at(-1).text, /DSH 私人记录|别群记录/)
   await say('leader', '一起聊聊')
-  assert.deepEqual(prompts.at(-1).tools.map(tool => tool.function.name), ['search_topic', 'browse_feed', 'today_readings'])
+  assert.deepEqual(prompts.at(-1).tools.map(tool => tool.function.name), ['choose_video','discuss_video','search_topic', 'browse_feed', 'today_readings'])
   assert.doesNotMatch(JSON.stringify(prompts.at(-1)), /DSH 私人记录|别群记录|当前设置/)
 })
 
@@ -175,6 +177,7 @@ test('only the owner can search a topic; follow-ups use this member’s history 
       assert.equal(payload.query, '比特币 暴跌 site:www.bilibili.com')
       return Response.json({ results: [{ title: 'BTC 抛售分析', snippet: '视频讨论跌幅', url: 'https://www.bilibili.com/video/BV1234567890/', rerank_score: 2 }] })
     }
+    if (payload.messages[0].content.startsWith('你正在和对方聊天。')) return completion(fixtureReply(payload))
     if (payload.response_format) return completion({ content: '{"indices":[0]}' })
     if (payload.messages.at(-1).content === '聊聊比特币暴跌') return completion({ content: '想去 B 站看看大家怎么说吗？' })
     if (payload.tools) assert.equal(payload.messages.at(-2).content, '想去 B 站看看大家怎么说吗？')
@@ -189,4 +192,58 @@ test('only the owner can search a topic; follow-ups use this member’s history 
   assert.match(sent.at(-1).text, /bilibili.com\/video\/BV1234567890/)
   assert.deepEqual(activity.groupFinds(actor).map(row => row.id), ['BV1234567890'])
   assert.equal(activity.snapshot().finds.length, 0)
+})
+
+test('group follow-ups reuse public evidence; revocation while composing prevents sending or recording a reference',async t=>{
+  const gate=Promise.withResolvers(), started=Promise.withResolvers()
+  const ids=['BV1234567890','BV1234567891'], gathers=[]
+  let reader,wait=false
+  const f=fixture(t,{
+    browse:async()=>ids.map(id=>({id,title:'公开游戏 '+id,description:'候选简介',url:'https://www.bilibili.com/video/'+id+'/'})),
+    life:{watchGroup:(...args)=>reader.watchGroup(...args)},
+    request:async(_,init)=>{
+      const p=JSON.parse(init.body)
+      if (p.tools) {
+        const current=JSON.parse(p.messages[1].content).当前视频
+        if (p.messages.at(-1).content==='哪里有意思') {
+          assert.equal(current.id,ids[0])
+          return completion(callTool('discuss_video'))
+        }
+        return completion(callTool('choose_video',{query:''}))
+      }
+      const rows=JSON.parse(p.messages[1].content)['本次工具材料']
+      assert.equal(rows[0].level,'读过视频片段')
+      assert.doesNotMatch(JSON.stringify(p),/私人游戏笔记/)
+      if (wait) {started.resolve();await gate.promise}
+      return completion({content:JSON.stringify({text:'倒计时结束前接球那一下真巧。',cited:[0]})})
+    },
+  })
+  reader=whaleLife({profile:f.profile,activity:f.activity,resolveKey:async()=>'fixture',
+    publicVideo:{gather:async id=>{
+      gathers.push(id)
+      return {evidence:{title:'公开游戏 '+id,aid:'5',subtitles:[{s:12,text:'接球'}],comments:[],frames:[],hotspots:[],missing:[]},images:[]}
+    }},
+    request:async(_,init)=>{
+      assert.doesNotMatch(init.body,/私人游戏笔记/)
+      return completion({content:JSON.stringify({summary:'接球时刚好到点',diary:'刚好接上',reflection:'时间配合得好',topic:'',marks:[]})})
+    }})
+  f.activity.life.save({bvid:ids[0],title:'私人游戏笔记',marks:[]},'2026-12-04',f.now())
+  f.grant('leader','owner')
+  await f.say('leader','看个游戏视频')
+  await f.say('leader','哪里有意思')
+  assert.deepEqual(gathers,[ids[0]])
+  assert.equal(f.sent.length,2)
+  assert.match(f.sent[1].text,/倒计时结束前接球/)
+  assert.equal(f.activity.groupReport(f.actor,ids[0]).marks.length,0)
+  assert.equal(f.activity.groupReport({...f.actor,group:'elsewhere'},ids[0]),undefined)
+  assert.equal(f.activity.life.report(ids[0]).title,'私人游戏笔记')
+  wait=true
+  const pending=f.say('leader','换一个')
+  await started.promise
+  f.grant('leader','chat')
+  gate.resolve()
+  await assert.rejects(pending,/变更/)
+  assert.equal(f.sent.length,2)
+  assert.deepEqual(f.activity.groupDiscussions(f.sent[0].e).map(row=>row.id),[ids[0]])
+  assert.equal(f.activity.life.report(ids[1]),undefined)
 })

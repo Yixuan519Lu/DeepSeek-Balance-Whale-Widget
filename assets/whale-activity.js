@@ -136,7 +136,8 @@ export function mountJournal({el,section,control,field,call,status,initialDay,in
       const card = el(list,'details')
       card.dataset.item = key(row)
       const heading = el(card,'summary')
-      el(heading,'small',clock.format(row.at)+' · '+(channels[row.platform] || row.platform)+(row.video?' · 观影日记':'')+(row.share?' · 主动分享':''))
+      const level=row.video?.level
+      el(heading,'small',[clock.format(row.at),channels[row.platform] || row.platform,row.discovered && '发现',level || (row.manual && '读过页面'),row.discussed && '私聊聊过',row.share && '主动分享'].filter(Boolean).join(' · '))
       el(heading,'strong',row.title)
       const video = row.video
       if (row.summary || video?.summary || row.description) el(card,'p',row.summary || video?.summary || row.description)
@@ -157,6 +158,11 @@ export function mountJournal({el,section,control,field,call,status,initialDay,in
         el(card,'h5','主动分享')
         el(card,'p',(delivery[share.delivery] || share.channel)+' · '+share.status)
         if (share.reason) el(card,'p',share.reason)
+        control(card,'和鲸鱼聊这条',async()=>{
+          const {openChat}=await import('/dsh-whale/chat.js')
+          panel.closest('dialog')?.close()
+          openChat({share:share.bvid})
+        })
         if (share.receipt) el(card,'small','平台回执 '+share.receipt)
       }
       if (/^https?:\/\//i.test(row.url || '')) {
@@ -178,7 +184,8 @@ export function mountJournal({el,section,control,field,call,status,initialDay,in
     const day = date.value
     const ticket = ++request
     if (!day) return
-    const data = await call({action:'readingJournal',day,page,focus:focusVideo})
+    const thread=localStorage.getItem('sw-private-thread')
+    const data = await call({action:'readingJournal',day,page,focus:focusVideo,thread:/^[a-f0-9]{64}$/.test(thread)?thread:undefined})
     if (ticket!==request || !panel.isConnected || date.value!==day) return
     const next = JSON.stringify(data)
     if (snapshot===next && !focusVideo) return

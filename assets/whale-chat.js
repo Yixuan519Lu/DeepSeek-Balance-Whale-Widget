@@ -14,9 +14,9 @@ let conversation
 document.addEventListener('dsh-whale:signature', event => conversation?.updateSignature(event.detail))
 document.addEventListener('dsh-whale:speaker', event => conversation?.updateName(event.detail))
 
-export function openChat() {
+export function openChat({share}={}) {
   if (!conversation?.dialog.isConnected) conversation = createConversation()
-  conversation.open()
+  conversation.open(share)
 }
 
 function createConversation() {
@@ -149,25 +149,30 @@ function createConversation() {
     const delay = page.pending || (page.queued && !page.presence.asleep && !(page.retryAt>Date.now())) ? 5000 : 60000
     refreshTimer = setTimeout(() => restore(false,false,true), Math.max(1000,Math.min(delay,page.presence.changesAt-Date.now()+200)))
   }
+  let pendingShare
   async function restore(previous = false, enter = false, passive = false) {
     if (send.disabled || loading || !dialog.open || (passive && document.hidden)) return
     const ticket = generation
+    const share=previous?undefined:pendingShare
     loading = true
     if (!passive) send.disabled = true
     older.disabled = true
     let page
     try {
-      page = await settingsRequest('/dsh-whale/chat.json', { action:'history',thread:threadKey(),before:previous?cursor:undefined })
+      page = await settingsRequest('/dsh-whale/chat.json', { action:share?'share':'history',bvid:share,thread:threadKey(),before:previous?cursor:undefined })
+      if (share && pendingShare===share) pendingShare=undefined
       if (ticket!==generation || !dialog.open) return
       paint(page,previous,passive)
       schedule(page)
     } catch (err) {
       if (ticket===generation) {
+        if (share && pendingShare===share && err.status===404) pendingShare=undefined
         status.textContent = err.message
         if (dialog.open) refreshTimer = setTimeout(()=>restore(false,enter,true),15000)
       }
     } finally { loading = false; if (!passive) send.disabled = false; older.disabled = false }
-    if (!enter || !page?.canOpen || ticket!==generation || !dialog.open) return
+    if (pendingShare && pendingShare!==share && dialog.open) { restore(); return }
+    if (share || !enter || !page?.canOpen || ticket!==generation || !dialog.open) return
     // Opening topics may need a model call. The composer is already available.
     try {
       const opened = await settingsRequest('/dsh-whale/chat.json',{action:'open',thread:threadKey()})
@@ -214,7 +219,7 @@ function createConversation() {
     } finally {
       input.readOnly = false
       send.disabled = false
-      if (dialog.open) refreshTimer = setTimeout(()=>restore(false,false,true),queued?1000:60000)
+      if (dialog.open) refreshTimer = setTimeout(()=>restore(false,false,true),pendingShare?0:queued?1000:60000)
       thread.scrollTop = thread.scrollHeight
       if (fromInput && dialog.matches(':modal') && document.activeElement === document.body) input.focus({ preventScroll: true })
     }
@@ -228,7 +233,8 @@ function createConversation() {
   }
   let watcher
   dialog.addEventListener('close', () => { if (!dialog.open) { watcher?.abort(); clearTimeout(refreshTimer) } })
-  function open() {
+  function open(share) {
+    if (share) pendingShare=share
     show()
     input.focus()
     readIdentity()

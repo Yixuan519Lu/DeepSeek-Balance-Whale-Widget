@@ -15,8 +15,9 @@ function fixture(t, overrides = {}) {
   const activity = activityStore(dir)
   const readBody = req => req.body
   const now = Date.parse('2026-12-04T00:01:00Z')
-  const item = { id: 'test', title: '纸飞机挑战', description: '用一张纸飞过操场。', author: '鲸友', url: 'https://www.bilibili.com/video/BV1234567890/' }
+  const item = { id: 'BV1234567890', title: '纸飞机挑战', description: '用一张纸飞过操场。', author: '鲸友', url: 'https://www.bilibili.com/video/BV1234567890/' }
   const chat = chatHandler({ profile, activity, readBody, resolveKey: async () => 'fixture', browse: async () => [item], now: () => now,
+    life:{watch:async()=>({bvid:item.id,title:item.title,summary:item.description,coverage:{字幕:1}})},
     request: async (_, { body }) => completion(fixtureReply(JSON.parse(body))), ...overrides })
   const settings = settingsHandler({ store: profile, accounts: { snapshot: async () => ({}) }, activity, readBody })
   async function call(handler, method, body) {
@@ -95,7 +96,7 @@ test('private follow-up gets the transcript and dated reading material; advice o
   ]
   const { say, profile, activity, item, now } = fixture(t, {
     resolveKey: async () => 'test-key',
-    request: async (_, options) => { calls.push(JSON.parse(options.body)); return Response.json({ choices: [{ message: responses.shift() }] }) },
+    request: async (_, options) => { const payload=JSON.parse(options.body); if (payload.response_format) return completion(fixtureReply(payload)); calls.push(payload); return completion(responses.shift()) },
   })
   activity.remember('bili', item, now)
   const prior = await say('今天逛了什么')
@@ -148,6 +149,7 @@ test('SQLite follow-up carries the Bitcoin topic to the search API payload, incl
         ] })
       }
       const last = payload.messages.at(-1).content
+      if (payload.messages[0].content.startsWith('你正在和对方聊天。')) return completion(fixtureReply(payload))
       if (payload.response_format) {
         const { candidates, query: subject } = JSON.parse(last)
         assert.equal(subject, query)
@@ -183,7 +185,9 @@ test('explicit topic, search failure, malformed calls and a quoted command never
   const { say, profile, activity } = fixture(t, { browse: async () => { feedReads++; return [] },
     request: async (url, { body }) => {
       if (url.endsWith('/v1/tools/search')) { requests++; return new Response(null, { status: 429 }) }
-      const { messages } = JSON.parse(body)
+      const payload=JSON.parse(body)
+      if (payload.response_format) return completion(fixtureReply(payload))
+      const {messages}=payload
       if (messages.at(-1).content === '“暂停自动回复”是什么意思？') return completion({ content: '会暂停三个渠道。' })
       if (messages.at(-1).content === '去贴吧看看') return completion(callTool('search_topic', { platform: 'tieba' }))
       return completion({ tool_calls: [

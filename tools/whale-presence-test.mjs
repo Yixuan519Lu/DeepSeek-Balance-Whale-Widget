@@ -18,7 +18,7 @@ function fixture(t) {
   const profile = profileStore(dir)
   const stores = []
   const calls = []
-  const f = {time:clock('04T12:00'),roll:0.1,respond:async payload=>({content:payload.tools?'收到留言':'主人，你觉得星图上哪颗最好认？'})}
+  const f = {time:clock('04T12:00'),roll:0.1,respond:async payload=>({content:payload.tools?'收到留言':JSON.stringify({text:'主人，你觉得星图上哪颗最好认？',reading:0})})}
   function host() {
     const activity = activityStore(dir)
     stores.push(activity)
@@ -62,7 +62,7 @@ test('upgrading a prior private transcript preserves the conversation and allows
       at INTEGER NOT NULL,question TEXT,answer TEXT,contextual INTEGER DEFAULT 0,UNIQUE(thread,request));
       CREATE UNIQUE INDEX private_pending ON private_turns(thread) WHERE answer IS NULL;`)
     legacy.prepare('INSERT INTO private_turns(thread,request,at,question,answer,contextual) VALUES(?,?,?,?,?,1)')
-      .run(createHash('sha256').update(thread).digest('hex'),'1'.repeat(32),f.time,'昨天呢？',JSON.stringify({text:'昨天聊了天文。'}))
+      .run(createHash('sha256').update(thread).digest('hex'),'1'.repeat(32),f.time,'昨天呢？',JSON.stringify({text:'昨天聊了天文。',sources:[{title:'观星',url:'https://www.bilibili.com/video/BV1234567890/'}]}))
   } finally {legacy.close()}
   f.time=clock('04T23:30')
   const host=f.host()
@@ -70,6 +70,8 @@ test('upgrading a prior private transcript preserves the conversation and allows
   await host.send('还有第二个问题',2)
   const page=await host.history()
   assert.equal(page.turns[0].answer.text,'昨天聊了天文。')
+  assert.equal(host.activity.discussions(thread,0,f.time+1)[0].id,'BV1234567890')
+  assert.equal(host.activity.life.report('BV1234567890'),undefined)
   assert.equal(page.queued,2)
   assert.equal(f.calls.length,0)
 })
@@ -86,7 +88,7 @@ test('opening is grounded, remembered by only its thread, and yields to a messag
   assert.equal(source.readings[0].title,'手绘星图')
   assert.equal(f.calls[0].tools,undefined)
   await a.send('你刚才问哪颗？',1)
-  assert.ok(f.calls[1].messages.some(m=>m.role==='assistant' && m.content===one.turns[0].answer.text))
+  assert.ok(f.calls[1].messages.some(m=>m.role==='assistant' && m.content.includes(one.turns[0].answer.text) && m.content.includes('/p/42')))
   await a.open()
   assert.equal(f.calls.length,2)
   const other=await a.post({action:'history',thread:'b'.repeat(64)})
@@ -101,7 +103,7 @@ test('opening is grounded, remembered by only its thread, and yields to a messag
   const gate=Promise.withResolvers(), started=Promise.withResolvers()
   f.respond=async payload=>{
     if (payload.tools) return {content:'主人先说，我在听。'}
-    started.resolve();await gate.promise;return {content:'迟到的开场'}
+    started.resolve();await gate.promise;return {content:'{"text":"迟到的开场","reading":null}'}
   }
   const late=a.open()
   await started.promise

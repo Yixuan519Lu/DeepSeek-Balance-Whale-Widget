@@ -3,6 +3,16 @@ export const callTool = (name, args = {}) => ({ tool_calls: [{ type: 'function',
 export const completion = message => Response.json({ choices: [{ message }] })
 
 export function fixtureReply(payload) {
+  if (payload.messages[0].content.startsWith('你正在和对方聊天。')) {
+    const rows=JSON.parse(payload.messages[1].content)['本次工具材料']
+    const lines=rows.map(row=>{
+      if (row.total!==undefined) return row.total?'今天的浏览记录有 '+row.total+' 条':'今天还没有浏览记录。'
+      if (row.status==='没有相关条目') return '没有找到关于'+row.topic+'的讨论。'
+      if (row.status==='读取失败') return row.topic+'的搜索暂时不可用。'
+      return [row.title,row.summary || row.excerpt,row.status].filter(Boolean).join('，')
+    })
+    return {content:JSON.stringify({text:lines.join('。'),cited:rows.filter(r=>r.id).map(r=>r.index)})}
+  }
   const text = payload.messages.at(-1).content
   const tools = payload.tools?.map(tool => tool.function.name) || []
   const inPrivate = tools.includes('change_setting')
