@@ -49,17 +49,18 @@ test('idle by default, roaming persists, ranks items and coalesces simultaneous 
 test('only fresh events are answered, once across restarts, in the same conversation', async t => {
   const {profile,store,toggle,dir} = fixture(t)
   const start = toggle('qq',true).activity.qq
+  for (const member of ['a', 'b']) profile.update({ action: 'qqGrant', revision: profile.read().revision, appId: '42', group: 'g', member, role: 'chat' })
   let at = start + 1000
-  const event = { channel:'qq',id:'e1',scope:'bot/g/a',at,text:'hi' }
+  const event = { channel:'qq',id:'e1',scope:'42/g/a', appId:'42',group:'g',member:'a',at,text:'hi' }
   const prompts = [], sent = []
-  const adapter = { send: async (e,text) => sent.push([e.id,text]) }
-  const runner = activityRunner({profile,store,adapters:{},now:()=>at,generate:async (settings,e,h) => { prompts.push(h); return 'hello' }})
+  const adapter = { send: async (e,text) => sent.push([e.id,text]), respond: async (e,h) => { prompts.push(h); return 'hello' } }
+  const runner = activityRunner({profile,store,adapters:{},now:()=>at})
   try {
     await runner.reply({...event,id:'stale',at:start-1},adapter)
     await Promise.all([runner.reply(event,adapter),runner.reply(event,adapter)])
     at += 6000
     await runner.reply({...event,at,id:'e2'},adapter)
-    await runner.reply({...event,at,id:'e3',scope:'bot/g/b'},adapter)
+    await runner.reply({...event,at,id:'e3',member:'b',scope:'42/g/b'},adapter)
     assert.equal(prompts[1][0].incoming,'hi')
     assert.deepEqual(prompts[2],[])
     assert.equal(sent.length,3)
@@ -127,9 +128,12 @@ test('QQ verifies signed callbacks, ignores plain group messages and replies to 
   const d={id:'m1',group_openid:'g',author:{member_openid:'p'},timestamp:new Date(time).toISOString(),content:'hi'}
   await callback({op:0,t:'GROUP_MESSAGE_CREATE',d})
   assert.equal(received.length,0)
-  await callback({op:0,t:'GROUP_AT_MESSAGE_CREATE',d})
+  const mentions = [{ member_openid: 'target', member_nickname: '小明', scope: 'single' }]
+  await callback({op:0,t:'GROUP_AT_MESSAGE_CREATE',d:{ ...d, mentions }})
+  assert.deepEqual(received[0].mentions, mentions)
+  assert.equal(received[0].member, 'p')
   await qq.send(received[0],'hello')
-  assert.deepEqual(outgoing,[['https://api.sgroup.qq.com/v2/groups/g/messages',{content:'hello',msg_type:0,msg_id:'m1',msg_seq:1}]])
+  assert.deepEqual(outgoing,[['https://api.bot.qq.com/v2/groups/g/messages',{content:'hello',msg_type:0,msg_id:'m1',msg_seq:1}]])
 })
 
 test('Tieba threads, floors and sub-replies select distinct targets and require a post receipt', async () => {

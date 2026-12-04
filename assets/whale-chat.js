@@ -87,7 +87,7 @@ export function openChat() {
       for (const suggestion of answer.suggestions || []) button(row, suggestion, () => submit(suggestion))
       log.scrollTop = log.scrollHeight
       if (answer.omitFromHistory) userRow.querySelector('p').textContent = '账号与连接'
-      else {
+      else if (!answer.localOnly) {
         history.push({ role: 'user', content: message }, { role: 'assistant', content: answer.text.slice(0, 2400) })
         if (history.length > 12) history.splice(0, 2)
       }

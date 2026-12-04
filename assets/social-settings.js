@@ -184,7 +184,41 @@ export function mountSettings(root, initialTab = '账号与连接') {
     for (const row of state.activity.jobs) el(activity,'small',labels[row.id] + ' · ' + new Date(row.at).toLocaleString() + ' · ' + row.status)
     for (const row of state.activity.replies) el(activity,'small',labels[row.channel] + ' · ' + new Date(row.at).toLocaleString() + ' · ' + row.state)
   }
-  const tabs = { '账号与连接': accounts, '人格与记忆': personality, '浏览与发言': browsing, '后台与聊天': background }
+  async function qqPermissions() {
+    const editor = section('QQ 群权限')
+    el(editor, 'small', '成员先在群里 @ 鲸鱼发送「登记身份 识别词」。在下方选取对应的群和成员，再指定权限。')
+    const data = await call({ action: 'qqAccessInfo' })
+    if (!editor.isConnected || lifetime.signal.aborted) return
+    const roles = { none: '未授权', chat: '可聊天', browse: '可浏览', owner: '主人' }
+    const appId = field(editor, '机器人 AppID', '', 32)
+    const group = field(editor, '群 OpenID', '', 128)
+    const member = field(editor, '成员 OpenID', '', 128)
+    const role = el(el(editor, 'label', '成员权限 '), 'select')
+    for (const [value, name] of Object.entries(roles)) el(role, 'option', name).value = value
+    control(editor, '保存成员权限', async () => {
+      await call({ action: 'qqGrant', revision: data.revision, appId: appId.value.trim(), group: group.value.trim(), member: member.value.trim(), role: role.value })
+      await reload()
+    })
+    function selectMember(row) {
+      appId.value = row.appId
+      group.value = row.group
+      member.value = row.member
+      role.value = data.grants.find(entry => entry.appId === row.appId && entry.group === row.group && entry.member === row.member)?.role || 'none'
+      role.focus()
+    }
+    const grants = section('已授权成员')
+    const recent = section('最近 24 小时主动登记的成员')
+    for (const [parent, rows] of [[grants, data.grants], [recent, data.registrations]]) {
+      if (!rows.length) el(parent, 'small', '暂无记录')
+      for (const row of rows) {
+        const line = el(parent, 'div')
+        el(line, 'span', [row.label || roles[row.role], row.at && new Date(row.at).toLocaleTimeString(), '机器人 ' + row.appId, '群 ' + row.group, '成员 ' + row.member].filter(Boolean).join(' · '))
+        control(line, '选取成员', () => selectMember(row))
+      }
+    }
+  }
+  const tabs = { '账号与连接': accounts, '人格与记忆': personality, '浏览与发言': browsing, '后台与聊天': background,
+    'QQ 群权限': () => qqPermissions().catch(err => { if (!lifetime.signal.aborted && current === 'QQ 群权限') status.textContent = err.message }) }
   function render() {
     nav.replaceChildren()
     page.replaceChildren()

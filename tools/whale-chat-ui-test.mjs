@@ -53,6 +53,20 @@ async function exercise() {
   await wait('saved from settings', () => panel.querySelector('[role=status]').textContent === '已保存')
   button(panel, '关闭').click()
   await send('查看设置', '我叫圆鲸')
+  await send('QQ群 42 group1 授权 member1 可浏览', '已设为「可浏览」')
+  button(chat, '在「QQ 群权限」查看').click()
+  const permissions = await wait('QQ access settings', () => {
+    const panel = document.querySelector('[data-whale-settings]')
+    return panel && button(panel, '选取成员') && panel
+  })
+  button(permissions, '选取成员').click()
+  const select = permissions.querySelector('select')
+  if (select.value !== 'browse') throw Error('QQ role not shared with settings')
+  select.value = 'chat'
+  button(permissions, '保存成员权限').click()
+  await wait('changed QQ grant', () => permissions.textContent.includes('可聊天 · 机器人 42'))
+  button(permissions, '关闭').click()
+  await send('QQ群 42 group1 查看权限', 'member1 · 可聊天')
 }
 
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {
