@@ -680,11 +680,11 @@ var css = [
     @media(prefers-reduced-motion:no-preference){.dshwv-quick button{animation:dshwv-quick-in .17s ease-out backwards}}
     @keyframes dshwv-quick-in{from{opacity:0;transform:translate(var(--from-x),var(--from-y)) scale(.7)}to{opacity:1;transform:none}}`,
   `.dshwv-menu {
-    --wh-menu-ink: #203170; --wh-menu-line: #cfdaec; --wh-menu-wash: #eef3fb;
+    --wh-menu-ink: #183f61; --wh-menu-line: #cbdfea; --wh-menu-wash: #edf6fa;
     position: fixed; z-index: 10000; display: flex; flex-direction: column;
-    width: min(300px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px);
-    box-sizing: border-box; padding: 10px 10px 3px; border: 1px solid #b8c7e1; border-radius: 16px;
-    background: #fbfcff; color: var(--wh-menu-ink); color-scheme: light;
+    width: min(322px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px);
+    box-sizing: border-box; padding: 9px; gap: 8px; border: 1px solid #abc8d8; border-radius: 18px;
+    background: #f5fafc; color: var(--wh-menu-ink); color-scheme: light;
     box-shadow: 0 8px 28px #20317024, 0 2px 6px #2031700d;
     font: 13px/1.4 system-ui, "Microsoft YaHei", sans-serif;
     visibility: hidden; opacity: 0; pointer-events: none; transform: scale(.98) translateY(4px);
@@ -1038,9 +1038,6 @@ var css = [
   '.dshwv-usage-back{border:none;background:none;color:#203170;font-size:12px;font-weight:600;cursor:pointer;padding:0 0 2px;text-align:left;width:100%}',
   '.dshwv-usage-back:hover{color:#2f4488;text-decoration:underline}',
   '.dshwv-usagebody{display:flex;flex-direction:column;gap:2px;color:#203170;font-size:12px;min-width:0;overflow-x:hidden}',
-  // 主菜单 ↔ 用量记录切换过渡(返回主菜单:直接下滑复位,不加淡入)
-  '@keyframes dshwvViewIn{from{transform:translateY(-8px)}to{transform:translateY(0)}}',
-  '.dshwv-view-in{animation:dshwvViewIn .1s ease}',
   '.dshwv-usage-sec{display:flex;justify-content:space-between;align-items:center;margin:2px 0 2px;font-weight:600;border-bottom:1px solid rgba(32,49,112,.15);padding-bottom:3px;white-space:nowrap}',
   '.dshwv-usage-total{color:#e0433f;font-weight:700}',
   '.dshwv-usage-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 0;min-width:0}',
@@ -1066,7 +1063,6 @@ var css = [
   '.dshwv-marq{overflow:hidden;min-width:0;white-space:nowrap}',
   '.dshwv-marq>span{display:inline-block;white-space:nowrap;will-change:transform}',
   '.dshwv-usage-hint{color:#9fb0d9;font-size:11px;padding:2px 0;line-height:1.4}',
-  '.dshwv-usage-subtitle{text-align:center;font-size:13px;font-weight:700;color:#203170;margin:0 0 6px}',
   // 预警与预算设置区
   '.dshwv-usageset{border:1px dashed rgba(32,49,112,.28);border-radius:8px;padding:0 6px 6px;margin:0 0 6px}',
   '.dshwv-usagemsg{flex:1;min-width:80px;box-sizing:border-box;border:1px solid rgba(32,49,112,.4);border-radius:6px;padding:2px 5px;font-size:11px;color:#203170;background:#fff}',
@@ -1075,30 +1071,43 @@ var css = [
   '.dshwv-msgtext{width:100%;box-sizing:border-box;border:1px solid rgba(32,49,112,.4);border-radius:6px;padding:5px 7px;font-size:12px;color:#203170;background:#fff;resize:vertical;min-height:60px}',
   '.dshwv-usage-more{display:block;width:100%;margin-top:4px;border:1px dashed rgba(32,49,112,.5);border-radius:8px;background:transparent;color:#203170;font-size:12px;padding:5px;cursor:pointer}',
   '.dshwv-usage-more:hover{background:rgba(32,49,112,.08)}',
-  `.dshwv-menu .dshwv-social-menu {
-    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 0 0 9px;
+  `.dshwv-menu [hidden] { display: none !important; }
+  .dshwv-hub-header {
+    display:flex; align-items:center; flex:none; gap:10px; min-height:44px; padding:4px 10px;
+    border-radius:11px; color:#f6fcff;
+    background:repeating-radial-gradient(ellipse at 95% 170%,transparent 0 17px,#ffffff10 18px 19px,transparent 20px 31px),linear-gradient(105deg,#174468,#217b91);
   }
-  .dshwv-menuview button, .dshwv-menu .dshwv-ledger-nav button {
-    box-sizing: border-box; margin: 0; min-height: 28px; padding: 3px 8px;
-    border: 1px solid var(--wh-menu-line); border-radius: 8px; background: var(--wh-menu-wash);
-    color: var(--wh-menu-ink); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.35;
-    cursor: pointer;
+  .dshwv-menu[data-page=home] .dshwv-hub-header { min-height:57px; padding-inline:16px 8px; }
+  .dshwv-hub-header h2 { margin:0; color:inherit; font-family:inherit; font-weight:700; font-size:16px; line-height:1.2; }
+  .dshwv-menu[data-page=home] h2 { font-size:19px; letter-spacing:.04em; }
+  .dshwv-hub-header img { width:54px; height:54px; margin-left:auto; object-fit:contain; }
+  .dshwv-hub-header button { display:grid; place-items:center; min-width:36px; height:36px; padding:0; border:1px solid #ffffff64; border-radius:9px; background:#ffffff14; color:inherit; cursor:pointer; }
+  .dshwv-hub-header svg,.dshwv-hub-card svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; }
+  .dshwv-hub-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .dshwv-hub-card {
+    min-width:0; display:grid; align-content:start; justify-items:start; gap:3px; padding:10px 12px;
+    border:1px solid #ccdee8; border-radius:11px; background:#fff; color:var(--wh-menu-ink);
+    font-family:inherit; text-align:start; cursor:pointer;
   }
-  .dshwv-menuview button:hover { background: #e1eafa; border-color: #acbfdf; }
-  .dshwv-menuview :focus-visible, .dshwv-ledger-nav button:focus-visible {
-    outline: 2px solid #537db3; outline-offset: -2px;
+  .dshwv-hub-card svg { box-sizing:content-box; width:19px; height:19px; padding:6px; margin-bottom:3px; border-radius:9px; background:#e7f2f8; color:#22658b; }
+  .dshwv-hub-card[data-entry=play],.dshwv-hub-card[data-entry=bili] { background:#edf8fb; }
+  .dshwv-hub-card[data-entry=play] svg,.dshwv-hub-card[data-entry=bili] svg { background:#d2edf1; color:#17677b; }
+  .dshwv-hub-card strong { font-size:14px; line-height:1.45; }
+  .dshwv-hub-card small { color:#476679; font-size:11.5px; line-height:1.45; }
+  .dshwv-hub-wide { grid-column:1 / -1; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; padding:8px 11px; }
+  .dshwv-hub-wide svg { margin:0; }
+  .dshwv-hub-card:hover { border-color:#69a7bd; background:#e9f5fa; }
+  .dshwv-hub-card:disabled { opacity:.65; cursor:wait; }
+  .dshwv-menu :focus-visible { outline:2px solid #34769a; outline-offset:-3px; }
+  .dshwv-hub-header button:focus-visible { outline-color:white; }
+  .dshwv-widget-settings button {
+    margin:0; min-height:28px; padding:3px 8px; border:1px solid var(--wh-menu-line); border-radius:8px;
+    background:var(--wh-menu-wash); color:var(--wh-menu-ink); font:600 12px/1.35 system-ui,sans-serif; cursor:pointer;
   }
-  .dshwv-social-menu .dshwv-social-chat {
-    grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; text-align: left;
-    padding: 6px 13px 6px 8px; min-height: 47px; border-radius: 11px;
-    background: #e7effb; font-size: 15px; font-weight: 700;
-  }
-  .dshwv-social-chat img { display: block; width: 34px; height: 34px; object-fit: contain; }
-  .dshwv-social-chat .dshwv-menu-face { margin-left: auto; color: #526b9c; font: 500 14px/1.2 system-ui,sans-serif; }
-  .dshwv-menu-face::before { content: attr(data-face); }
-  .dshwv-social-menu button:disabled { opacity: .65; cursor: wait; }
-  .dshwv-widget-settings { min-width: 0; margin: 0; padding: 2px 10px 6px; border: 1px solid var(--wh-menu-line); border-radius: 11px; background: white; }
-  .dshwv-widget-settings legend { padding: 0 5px; margin-left: -2px; color: #52678e; font-size: 11px; font-weight: 650; }
+  .dshwv-widget-settings button:hover { border-color:#78a6bb; }
+  .dshwv-widget-settings { min-width:0; margin:0; padding:2px 10px 6px; border:1px solid var(--wh-menu-line); border-radius:11px; background:white; }
+  .dshwv-widget-settings + .dshwv-widget-settings { margin-top:8px; }
+  .dshwv-widget-settings legend { padding:0 5px; color:#416481; font-size:12px; font-weight:650; }
   .dshwv-widget-settings .dshwv-menu-row { gap: 7px; min-height: 29px; margin: 3px 0; color: var(--wh-menu-ink); font-size: 12px; }
   .dshwv-widget-settings .dshwv-menu-row > :first-child { min-width: 6em; }
   .dshwv-widget-settings .dshwv-menu-sep { background: #e1e8f3; margin: 6px 0; }
@@ -1113,10 +1122,10 @@ var css = [
   .dshwv-widget-settings .dshwv-check:checked { background: #354c89; border-color: #354c89; }
   .dshwv-widget-settings .dshwv-check:checked::before { background: white; transform: translateX(12px); }
   @media (forced-colors: active) { .dshwv-widget-settings .dshwv-check { appearance: auto; } .dshwv-widget-settings .dshwv-check::before { display: none; } }
-  .dshwv-menu .dshwv-ledger-nav { margin-top: 8px; }
-  .dshwv-menu .dshwv-ledger-nav button { min-height: 31px; border-color: var(--wh-menu-ink); background: var(--wh-menu-ink); color: white; }
-  .dshwv-menu .dshwv-ledger-nav button:hover { background: #304781; }
-  .dshwv-menu .dshwv-ver { flex: none; opacity: 1; color: #5c6c8c; }
+  .dshwv-usage-area { position:relative; min-height:0; height:min(425px,65dvh); overflow:hidden; }
+  .dshwv-usage-area > .dshwv-usage-sub,.dshwv-usage-area > .dshwv-about { display:block; height:100%; max-height:none; }
+  .dshwv-menu .dshwv-ver { align-self:center; flex:none; height:auto; min-height:20px; padding:0 8px; border:0; background:transparent; opacity:1; color:#526c7d; font:11px/1.4 system-ui,sans-serif; }
+  @media (max-width:265px) { .dshwv-hub-grid { grid-template-columns:1fr; } .dshwv-hub-wide { grid-template-columns:auto 1fr; } .dshwv-hub-wide small { grid-column:2; } }
   @media (max-width: 310px) {
     .dshwv-widget-settings { padding-inline: 6px; }
     .dshwv-widget-settings .dshwv-menu-row { gap: 4px; flex-wrap: wrap; }
@@ -1443,14 +1452,21 @@ menuBtn.addEventListener('click', function (e) {
 
 var menuBox = document.createElement('div')
 menuBox.className = 'dshwv-menu'
-var widgetSettings = document.createElement('fieldset')
-widgetSettings.className = 'dshwv-widget-settings'
-var widgetLegend = document.createElement('legend')
-widgetLegend.textContent = '挂件设置'
-widgetSettings.appendChild(widgetLegend)
-// v790（用户要求）：菜单底部一行版本小字（塞进菜单既有的 10px 下边距，不改变菜单高度）。
-//   文案由宿主下发：发布版 = 当前版本；开发版 = 下一个补丁号 + beta（见宿主 versionLabelOf）。
-var menuVerEl = document.createElement('div')
+menuBox.id = 'dshwv-widget-menu'
+menuBox.inert = true
+menuBtn.setAttribute('aria-controls', menuBox.id)
+var widgetSettings = document.createElement('div')
+function widgetSection(label, rows) {
+  var section = document.createElement('fieldset')
+  section.className = 'dshwv-widget-settings'
+  var legend = document.createElement('legend')
+  legend.textContent = label
+  section.append(legend, ...rows)
+  widgetSettings.appendChild(section)
+}
+var menuVerEl = document.createElement('button')
+menuVerEl.type = 'button'
+menuVerEl.title = '版本与自检'
 menuVerEl.className = 'dshwv-ver'
 function setVersionLabel(text) {
   try {
@@ -1694,18 +1710,6 @@ function dshwCustSel(sel, opts) {
   sync()
   return { sync: sync, refresh: function () { fill(); sync() }, btn: btn, wrap: wrap }
 }
-// 用量:小鲸鱼记账为唯一记账方式;「用量记录」按钮打开历史用量子面板
-var usageRecBtn = document.createElement('button')
-usageRecBtn.type = 'button'
-usageRecBtn.className = 'dshwv-roleimport'
-usageRecBtn.textContent = '- = 小鲸鱼记账 = -'
-usageRecBtn.title = '查看今日/近7天/全部消费记录'
-usageRecBtn.addEventListener('click', function (e) {
-  e.stopPropagation()
-  // v793：「关于/自检」打开时，这个底部按钮也是「‹ 返回」
-  if (aboutPanelOpen) { hideAboutSub(); return }
-  toggleUsagePanel()
-})
 // —— 任务结束音(与按下/松开共用音效库;开启才可选,默认取已导入的 entity) ——
 // v720 起这两个控件不再占用主菜单,而是挂进「自定义提示」窗口(见 taskEndRowHost)。
 // 窗口是"保存/取消"语义,所以窗口打开期间设置先只落到内存(taskEndDefer),取消可还原。
@@ -2194,8 +2198,6 @@ bubbleCustomBtn.textContent = '编辑按压气泡'
 bubbleCustomBtn.title = '打开“按压泡泡设置”（按压时的泡泡内容与队列）'
 bubbleCustomBtn.addEventListener('click', function (e) { e.stopPropagation(); openBubbleEditor() })
 row6.appendChild(bubbleCustomBtn)
-var menuSep1 = document.createElement('div')
-menuSep1.className = 'dshwv-menu-sep'
 // v720:「自动关闭 n 秒」与「任务结束音效」都收进「自定义提示」窗口,这一行只留开关 + 入口按钮
 var row7 = menuRow()
 row7.appendChild(menuLabel('每轮消耗提示'))
@@ -2241,7 +2243,6 @@ roleFileInput.style.display = 'none'
 roleBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleRolePanel() })
 roleImportBtn.addEventListener('click', function (e) { e.stopPropagation(); roleFileInput.click() })
 roleFileInput.addEventListener('change', function () { onRoleFileChosen(roleFileInput) })
-widgetSettings.append(rowRole, row1, row2, row6)
 // v762：「每轮消耗提示」整行**不再挂到主菜单**（菜单里已再无此行，配置入口移进「全局设置」面板）。
 // ⚠️ row7 及其内部控件（turnCostToggle / turnCostCustomBtn）的创建**必须原样保留**：
 //    turnCostToggle 仍被 OPEN 时的状态同步与 setTurnCostOn() 引用，**取消挂载 ≠ 删除创建**。
@@ -2252,8 +2253,6 @@ widgetSettings.append(rowRole, row1, row2, row6)
 var taskEndRowHost = document.createElement('div')
 taskEndRowHost.appendChild(taskEndSel)
 taskEndDrop = dshwCustSel(taskEndSel, {
-  // 菜单态:下拉高度不越过底部「小鲸鱼记账」按钮;窗口态(remind mask 存在)不做这个限制
-  bottom: function () { return window.__dshwRemindMask ? null : usageNavRow },
   scrollNames: true,
   isPinned: taskEndIsPinned,
   onPin: taskEndTogglePin,
@@ -2267,7 +2266,6 @@ try {
     taskEndWrapEl.style.maxWidth = '120px'
   }
 } catch (err) {}
-widgetSettings.append(menuSep1, row9)
 // —— 吸附与翻转：自定义按钮（打开吸附/翻转设置弹窗），放在“避让滚动条”下一行 ——
 var rowSnap = menuRow()
 var snapRowLabel = document.createElement('span')
@@ -2280,7 +2278,6 @@ snapCustomBtn.title = '自定义各边吸附区宽度与翻转线位置'
 snapCustomBtn.addEventListener('click', function (e) { e.stopPropagation(); openSnapModal() })
 rowSnap.appendChild(snapRowLabel)
 rowSnap.appendChild(snapCustomBtn)
-widgetSettings.appendChild(rowSnap)
 // —— 隐藏菜单按钮:开启后右键/长按小鲸鱼可唤出菜单(位置与按钮唤出一致) ——
 var menuHideToggle = document.createElement('input')
 menuHideToggle.type = 'checkbox'
@@ -2291,7 +2288,6 @@ menuHideToggle.addEventListener('change', function () { setMenuBtnHide(menuHideT
 var rowHide = menuRow()
 rowHide.appendChild(menuSwitchLabel('隐藏菜单按钮', menuHideToggle, 'dshwv-menu-hide-button'))
 rowHide.appendChild(menuHideToggle)
-widgetSettings.appendChild(rowHide)
 // —— Codex 本机统计开关（issue #116）：v748 起**从主菜单挪进「Codex 模型的设置子菜单」** ——
 // 主菜单不再有这一项（它对没配 Codex 模型的用户没有意义）。宿主侧同样按"有没有 Codex 模型"兜底：
 // 没配 → 默认关闭、完全不扫 ~/.codex/sessions。这里只保留一个"当前挂载的那个复选框"的引用，
@@ -2319,46 +2315,91 @@ resOpenBtn.title = '集中管理当前导入插件的图片与音频资源'
 resOpenBtn.addEventListener('click', function (e) { e.stopPropagation(); openResManager() })
 rowRes.appendChild(menuLabel('图片与音频'))
 rowRes.appendChild(resOpenBtn)
-widgetSettings.appendChild(rowRes)
+widgetSection('外观与素材', [rowRole, row1, rowRes])
+widgetSection('声音与气泡', [row2, row6])
+widgetSection('位置与菜单', [row9, rowSnap, rowHide])
 
-// Social browsing uses the current web session; platform sign-in stays on the original site.
-var socialRow = menuRow()
-socialRow.classList.add('dshwv-social-menu')
-function socialEntry(label, open) {
-  var entry = document.createElement('button')
-  entry.type = 'button'
-  var caption = menuLabel(label)
-  entry.appendChild(caption)
-  entry.onclick = async function () {
-    entry.disabled = true
+var menuIcons = {
+  chat: ['M20.5 11.4c0 4.5-3.9 7.7-8.6 7.7-1.3 0-2.5-.2-3.6-.7L4 20l1.2-4.4a7.3 7.3 0 0 1-1.7-4.5c0-4.4 3.8-7.6 8.5-7.6s8.5 3.4 8.5 7.9Z', 'M8.3 11.2h.2m3.4 0h.2m3.4 0h.2'],
+  play: ['M8 6h8c2.2 0 3.8 1.5 4.3 3.7l1.2 6c.6 3-2 4.3-4 2.4L15 15.6H9l-2.5 2.5c-2 1.9-4.6.6-4-2.4l1.2-6C4.2 7.5 5.8 6 8 6Z', 'M7.7 8.9v4.2m-2.1-2.1h4.2m5.7-1.6h.1m2.1 2.5h.1'],
+  widget: ['M3 4.5h18v13H3zM9 21h6m-3-3.5V21', 'm7 12 3-3 3 2 3-3'],
+  settings: ['M4 7h8m4 0h4M4 17h3m4 0h9', 'M16 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-5 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z'],
+  ledger: ['M5 3h14v18l-3-1.8-4 1.8-4-1.8L5 21z', 'M8.5 8H16m-7.5 4H14'],
+  tieba: ['M3 4.5h16v11H9l-4.5 3v-3H3z', 'M7 9h8m-4 10h6l3.5 2v-3H22V9'],
+  bili: ['m7 3 3 3m7-3-3 3', 'M5 6.5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Zm3 5v2m8-2v2'],
+  journal: ['M3 5.5c3-1.5 6-1.2 9 .7 3-1.9 6-2.2 9-.7v13c-3-1.4-6-1.2-9 .7-3-1.9-6-2.1-9-.7z', 'M12 6.2v13'],
+  back: ['m14.5 5-7 7 7 7'],
+}
+function menuIcon(paths) {
+  var icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  icon.setAttribute('viewBox', '0 0 24 24')
+  icon.setAttribute('aria-hidden', 'true')
+  paths.forEach(function (d) {
+    var path = document.createElementNS(icon.namespaceURI, 'path')
+    path.setAttribute('d', d)
+    icon.appendChild(path)
+  })
+  return icon
+}
+var menuHeader = document.createElement('header')
+menuHeader.className = 'dshwv-hub-header'
+var menuBack = document.createElement('button')
+menuBack.type = 'button'
+menuBack.setAttribute('aria-label', '返回首页')
+menuBack.appendChild(menuIcon(menuIcons.back))
+menuBack.onclick = function () { showMenuPage('home', true) }
+var menuTitle = document.createElement('h2')
+menuTitle.id = 'dshwv-widget-menu-title'
+menuBox.setAttribute('role', 'region')
+menuBox.setAttribute('aria-labelledby', menuTitle.id)
+var menuPortrait = document.createElement('img')
+menuPortrait.src = '/dsh-whale/avatar.png'
+menuPortrait.alt = ''
+menuHeader.append(menuBack, menuTitle, menuPortrait)
+var homePage = document.createElement('div')
+var playPage = document.createElement('div')
+homePage.className = playPage.className = 'dshwv-hub-grid'
+
+function menuCard(parent, key, title, hint, activate, wide) {
+  var card = document.createElement('button')
+  card.type = 'button'
+  card.className = 'dshwv-hub-card' + (wide ? ' dshwv-hub-wide' : '')
+  card.dataset.entry = key
+  card.setAttribute('aria-label', title)
+  var name = document.createElement('strong')
+  name.textContent = title
+  var detail = document.createElement('small')
+  detail.textContent = hint
+  card.append(menuIcon(menuIcons[key]), name, detail)
+  card.addEventListener('click', activate)
+  parent.appendChild(card)
+  return card
+}
+async function openWidgetChat() { (await import('/dsh-whale/chat.js')).openChat() }
+async function openWidgetSettings(tab) { (await import('/dsh-whale/social-settings.js')).openSettings(tab) }
+function openMenuDialog(open) {
+  return async function (event) {
+    var card = event.currentTarget
+    card.disabled = true
     try {
       await open()
       closeMenu()
-      caption.textContent = label
-    } catch { caption.textContent = label + ' · 重试' }
-    finally { entry.disabled = false }
+    } catch { dshwvToast('暂时打不开，请再试一次') }
+    finally { card.disabled = false }
   }
-  socialRow.appendChild(entry)
-  return entry
 }
-async function openWidgetChat() { (await import('/dsh-whale/chat.js')).openChat() }
-var chatEntry = socialEntry('和鲸鱼聊天', openWidgetChat)
-chatEntry.className = 'dshwv-social-chat'
-var chatPortrait = document.createElement('img')
-chatPortrait.src = '/dsh-whale/avatar.png'
-chatPortrait.alt = ''
-chatEntry.prepend(chatPortrait)
-var menuFace = document.createElement('span')
-menuFace.className = 'dshwv-menu-face'
-menuFace.setAttribute('aria-hidden', 'true')
-menuFace.dataset.face = '(｡•ᴗ•｡)'
-chatEntry.appendChild(menuFace)
-;[['tieba', '逛贴吧'], ['bili', '刷 B 站']].forEach(function (entry) {
-  socialEntry(entry[1], async function () { (await import('/dsh-whale/social-browser.js')).openSocialBrowser(entry[0]) })
+var chatEntry = menuCard(homePage, 'chat', '和鲸鱼聊天', '继续上次的对话', openMenuDialog(openWidgetChat))
+var playEntry = menuCard(homePage, 'play', '游玩吧', '逛社区、看视频', function () { showMenuPage('play', true) })
+var widgetEntry = menuCard(homePage, 'widget', '挂件设置', '外观、气泡与音效', function () { showMenuPage('widget', true) })
+menuCard(homePage, 'settings', '小鲸鱼设置', '人设、账号与后台', openMenuDialog(function () { return openWidgetSettings() }))
+var ledgerEntry = menuCard(homePage, 'ledger', '小鲸鱼记账', '用量与预算', function () { showMenuPage('ledger', true) }, true)
+;[['tieba', '逛贴吧', '看看吧友在聊什么'], ['bili', '刷 B 站', '发现下一部视频']].forEach(function (entry) {
+  menuCard(playPage, entry[0], entry[1], entry[2], openMenuDialog(async function () {
+    var browser = await import('/dsh-whale/social-browser.js')
+    browser.openSocialBrowser(entry[0])
+  }))
 })
-socialEntry('小鲸鱼设置', async function () { (await import('/dsh-whale/social-settings.js')).openSettings() })
-menuBox.append(socialRow, widgetSettings)
-// —— 用量记录:底部固定动作行由「用量记录 / ‹ 返回」共用(见下方 nav 行) ——
+menuCard(playPage, 'journal', '浏览手账', '回看读过的帖子与视频', openMenuDialog(function () { return openWidgetSettings('浏览手账') }), true)
 
 // ===== 用量记录(主菜单内的子界面,不跳新页面)+ “更多消费记录”窗口 =====
 var USAGE_REC_URL = '/dsh-whale/usage-records.json'
@@ -2409,32 +2450,15 @@ function usageSettingsPut(patch, retried) {
 function saveUsageSettings(patch) {
   try { return usageSettingsPut(patch, false) } catch (err) { return null }
 }
-// 把主菜单已有行收进 menuRootView;用量记录作为 menuBox 内的子视图切换
 var menuRootView = document.createElement('div')
 menuRootView.className = 'dshwv-menuview'
-while (menuBox.firstChild) menuRootView.appendChild(menuBox.firstChild)
-menuBox.appendChild(menuRootView)
+menuRootView.append(homePage, playPage, widgetSettings)
 var usagePanel = document.createElement('div')
 usagePanel.className = 'dshwv-usage-sub'
-usagePanel.style.display = 'none'
-// 用量内容区:位于底部按钮上方的独立裁剪区域,滑入/滑出不会盖住按钮
 var usageArea = document.createElement('div')
 usageArea.className = 'dshwv-usage-area'
-usageArea.style.cssText = 'flex:1 1 auto;min-height:0;overflow:hidden;position:relative'
-menuBox.appendChild(usageArea)
 usageArea.appendChild(usagePanel)
-// 底部固定动作行:始终可见;主菜单态=「用量记录」,用量态=「‹ 返回」
-var usageNavRow = menuRow()
-usageNavRow.classList.add('dshwv-ledger-nav')
-usageNavRow.style.flex = '0 0 auto'
-// v790（用户要求）：把最下方这个按钮行的**下边距**让给版本小字（5px → 0）。
-// 与菜单 padding-bottom 10 → 4 合起来正好腾出 11px = 版本行高 ⇒ 菜单总高不变（不会多占一行）。
-usageNavRow.style.marginBottom = '0'
-usageRecBtn.style.width = '100%'
-usageNavRow.appendChild(usageRecBtn)
-menuBox.appendChild(usageNavRow)
-// v790：版本小字挂在菜单最后（在"最下方按钮 ↔ 菜单底边"那段空隙里居中，见 .dshwv-ver 的注释）
-menuBox.appendChild(menuVerEl)
+menuBox.append(menuHeader, menuRootView, usageArea, menuVerEl)
 var usagePanelOpen = false
 var usageRefreshTimer = null
 var usageMainEl = null // 用量子界面可刷新内容区(保留顶部返回条)
@@ -2446,184 +2470,47 @@ usagePanel.addEventListener('mouseenter', function () { usageHover = true })
 usagePanel.addEventListener('mouseleave', function () { usageHover = false; usageBusyUntil = Date.now() + 1500 })
 usagePanel.addEventListener('wheel', function () { usageBusyUntil = Date.now() + 3000 }, { passive: true })
 usagePanel.addEventListener('touchmove', function () { usageBusyUntil = Date.now() + 3000 }, { passive: true })
-function toggleUsagePanel() {
-  if (usagePanelOpen) { hideUsageSub(); return }
-  showUsageSub()
-}
-function dshwvPlayViewIn(el) {
-  if (!el) return
-  el.classList.remove('dshwv-view-in')
-  void el.offsetWidth // 强制重排,让动画每次都能重播
-  el.classList.add('dshwv-view-in')
-}
-var usageHideTimer = null
-var usageShowTimer = null
-function setUsageNavBtn(inUsage) {
-  try {
-    usageRecBtn.textContent = inUsage ? '‹ 返回' : '- = 小鲸鱼记账 = -'
-    usageRecBtn.title = inUsage ? '返回主菜单' : '查看今日/近7天/全部消费记录'
-  } catch (err) {}
-}
-function showUsageSub() {
-  try { if (usageHideTimer) { clearTimeout(usageHideTimer); usageHideTimer = null } } catch (err) {}
-  usagePanelOpen = true
-  // 锁定外层 menuBox 当前可见的宽高;用量视图占按钮上方区域并内部滚动
-  var w0 = 300
-  var h0 = 360
-  try {
-    var mb = menuBox.getBoundingClientRect()
-    if (mb.width > 0) w0 = Math.round(mb.width)
-    if (mb.height > 0) h0 = Math.round(mb.height)
-  } catch (err) {}
-  menuBox.style.width = w0 + 'px'
-  menuBox.style.maxWidth = w0 + 'px'
-  menuBox.style.height = h0 + 'px'
-  menuBox.style.overflow = 'hidden'
-  menuBox.style.display = 'flex'
-  menuBox.style.flexDirection = 'column'
-  // 整体上滑:主菜单叠进同一可视区并上滑离场,用量内容从下方同步接入
-  try {
-    if (menuRootView && usageArea) {
-      if (menuRootView.parentNode !== usageArea) usageArea.appendChild(menuRootView)
-    }
-  } catch (err) {}
-  usageArea.style.display = 'block'
-  usagePanel.style.display = 'block'
-  usagePanel.style.position = 'absolute'
-  usagePanel.style.top = '0'
-  usagePanel.style.left = '0'
-  usagePanel.style.width = '100%'
-  usagePanel.style.height = '100%'
-  usagePanel.style.maxHeight = 'none'
-  usagePanel.style.overflowY = 'auto'
-  usagePanel.style.zIndex = '1'
-  usagePanel.style.transform = 'translateY(100%)'
-  usagePanel.style.transition = 'none'
-  if (menuRootView) {
-    menuRootView.style.display = 'block'
-    menuRootView.style.position = 'absolute'
-    menuRootView.style.top = '0'
-    menuRootView.style.left = '0'
-    menuRootView.style.width = '100%'
-    menuRootView.style.height = '100%'
-    menuRootView.style.zIndex = '2'
-    menuRootView.style.transform = 'translateY(0)'
-    menuRootView.style.transition = 'none'
-  }
-  setUsageNavBtn(true)
-  renderUsagePanel()
-  try { void usageArea.offsetHeight } catch (err) {}
-  usagePanel.style.transition = 'transform .22s ease'
-  usagePanel.style.transform = 'translateY(0)'
-  if (menuRootView) {
-    menuRootView.style.transition = 'transform .22s ease'
-    menuRootView.style.transform = 'translateY(-100%)'
-  }
-  // 动画结束后主菜单叠层隐藏(仍留在 area 内,返回时复用同框滑回)
-  usageShowTimer = setTimeout(function () {
-    try { if (menuRootView) menuRootView.style.display = 'none' } catch (err) {}
-  }, 240)
-  if (usageRefreshTimer) { clearInterval(usageRefreshTimer); usageRefreshTimer = null }
-  // 子界面打开期间每 10s 自动刷新(今日数据实时同步)；
-  // 鼠标停在界面上或刚滚动过就跳过这一轮，避免正在看下方内容时被重绘打断
-  usageRefreshTimer = setInterval(function () {
-    if (!usagePanelOpen) return
-    if (usageHover || Date.now() < usageBusyUntil) return
-    renderUsagePanel()
-  }, 10000)
-}
-function hideUsageSub() {
-  if (usageRefreshTimer) { clearInterval(usageRefreshTimer); usageRefreshTimer = null }
-  if (usageHideTimer) { clearTimeout(usageHideTimer); usageHideTimer = null }
-  if (usageShowTimer) { clearTimeout(usageShowTimer); usageShowTimer = null }
-  // 主菜单态(用量未打开)被 closeMenu 误调时直接返回:不做整体滑回编排,
-  // 否则会把主菜单行瞬移进 usageArea,造成"内容瞬隐、仅底部按钮淡出"。
-  if (!usagePanelOpen) { setUsageNavBtn(false); return }
-  usagePanelOpen = false
-  if (!usagePanel) { setUsageNavBtn(false); return }
-  // 点击返回立即恢复主态按钮文案(不等动画结束)
-  setUsageNavBtn(false)
-  // 整体上下滑:主菜单临时叠进同一可视区(位于用量内容之下),用量向下滑出、
-  // 主菜单同步从上方滑入,观感为一张面板整体上下滑动(无两段分离/空档)
-  try {
-    if (menuRootView && usageArea) {
-      if (menuRootView.parentNode !== usageArea) usageArea.appendChild(menuRootView)
-    }
-  } catch (err) {}
-  usagePanel.style.position = 'absolute'
-  usagePanel.style.top = '0'
-  usagePanel.style.left = '0'
-  usagePanel.style.width = '100%'
-  usagePanel.style.height = '100%'
-  usagePanel.style.zIndex = '2'
-  usagePanel.style.transform = 'translateY(0)'
-  usagePanel.style.transition = 'none'
-  if (menuRootView) {
-    menuRootView.style.display = 'block'
-    menuRootView.style.position = 'absolute'
-    menuRootView.style.top = '0'
-    menuRootView.style.left = '0'
-    menuRootView.style.width = '100%'
-    menuRootView.style.height = '100%'
-    menuRootView.style.zIndex = '1'
-    menuRootView.style.transform = 'translateY(-100%)'
-    menuRootView.style.transition = 'none'
-  }
-  try { void usageArea.offsetHeight } catch (err) {}
-  usagePanel.style.transition = 'transform .22s ease'
-  usagePanel.style.transform = 'translateY(100%)'
-  if (menuRootView) {
-    menuRootView.style.transition = 'transform .22s ease'
-    menuRootView.style.transform = 'translateY(0)'
-  }
-  usageHideTimer = setTimeout(function () {
-    usageHideTimer = null
-    try { usagePanel.style.display = 'none' } catch (err) {}
-    try {
-      usagePanel.style.transform = ''
-      usagePanel.style.transition = ''
-      usagePanel.style.width = ''
-      usagePanel.style.height = ''
-      usagePanel.style.maxHeight = ''
-      usagePanel.style.position = ''
-      usagePanel.style.top = ''
-      usagePanel.style.left = ''
-      usagePanel.style.zIndex = ''
-    } catch (err) {}
-    // 主菜单移回正常流位置(usageArea 之前)
-    if (menuRootView && usageArea) {
-      try {
-        if (usageArea.contains(menuRootView)) menuBox.insertBefore(menuRootView, usageArea)
-        menuRootView.style.transform = ''
-        menuRootView.style.transition = ''
-        menuRootView.style.position = ''
-        menuRootView.style.top = ''
-        menuRootView.style.left = ''
-        menuRootView.style.width = ''
-        menuRootView.style.height = ''
-        menuRootView.style.zIndex = ''
-      } catch (err) {}
-    }
-    try { usageArea.style.display = '' } catch (err) {}
-    if (menuBox) {
-      menuBox.style.width = ''
-      menuBox.style.maxWidth = ''
-      menuBox.style.height = ''
-      menuBox.style.overflow = ''
-      menuBox.style.display = ''
-      menuBox.style.flexDirection = ''
-    }
-  }, 230)
-}
-function closeUsagePanel() { hideUsageSub() }
-// ===== v793（用户要求）：点菜单底部版号 → 「关于 / 自检」子视图 =====
-// 与「小鲸鱼记账」同款观感（占满按钮上方区域 + 内部滚动 + 底部按钮变「‹ 返回」），
-// 但**刻意不复用**那套带刷新定时器/滚动恢复/悬浮守卫的编排代码 —— 这里只需要"进去、出来"两件事，
-// 复制一小段机制比改动那段已经很稳定的记账视图风险更低（记账视图有 `_v761` 326 项探针钉着）。
 var aboutPanel = null
-var aboutPanelOpen = false
-var aboutShowTimer = null
-var aboutHideTimer = null
+var menuPage = 'home'
+var menuPages = {
+  home: { title: '社牛鲸鱼', view: homePage },
+  play: { title: '游玩吧', view: playPage, entry: playEntry },
+  widget: { title: '挂件设置', view: widgetSettings, entry: widgetEntry },
+  ledger: { title: '小鲸鱼记账', view: usagePanel, entry: ledgerEntry },
+  about: { title: '版本与自检', view: aboutEnsurePanel(), entry: menuVerEl },
+}
+function showMenuPage(page, moveFocus) {
+  var previous = menuPages[menuPage]
+  var current = menuPages[page]
+  menuPage = page
+  menuBox.dataset.page = page
+  menuTitle.textContent = current.title
+  menuBack.hidden = page === 'home'
+  menuPortrait.hidden = page !== 'home'
+  menuVerEl.hidden = page !== 'home'
+  menuRootView.hidden = page === 'about' || page === 'ledger'
+  usageArea.hidden = !menuRootView.hidden
+  Object.values(menuPages).forEach(function (item) { item.view.hidden = item !== current })
+  menuRootView.scrollTop = 0
+  usagePanelOpen = page === 'ledger'
+  if (usageRefreshTimer) { clearInterval(usageRefreshTimer); usageRefreshTimer = null }
+  if (usagePanelOpen) {
+    renderUsagePanel()
+    usageRefreshTimer = setInterval(function () {
+      if (!usageHover && Date.now() >= usageBusyUntil) renderUsagePanel()
+    }, 10000)
+  } else {
+    usageHover = false
+  }
+  if (page === 'about') aboutLoad(false)
+  else aboutFlashHide()
+  if (menuOpen) positionMenu()
+  if (moveFocus) {
+    var target = page === 'home' ? previous.entry || chatEntry : menuBack
+    target.focus({ preventScroll: true })
+  }
+}
+showMenuPage('home', false)
 var aboutData = null
 var aboutLastUpdate = null
 var aboutSelfResult = null
@@ -3106,174 +2993,9 @@ function aboutCheckUpdate() {
     if (!aboutUpdateRow('检查更新', aboutLastUpdate)) aboutRender()
   })
 }
-function showAboutSub() {
-  try { if (aboutHideTimer) { clearTimeout(aboutHideTimer); aboutHideTimer = null } } catch (err) {}
-  // 记账视图开着时先切走（两者不会同时存在）
-  try { if (usagePanelOpen) { usagePanelOpen = false; usagePanel.style.display = 'none' } } catch (err) {}
-  aboutPanelOpen = true
-  aboutEnsurePanel()
-  var w0 = 300, h0 = 360
-  try {
-    var mb = menuBox.getBoundingClientRect()
-    if (mb.width > 0) w0 = Math.round(mb.width)
-    if (mb.height > 0) h0 = Math.round(mb.height)
-  } catch (err) {}
-  // 锁定外层 menuBox 当前宽高；子视图占按钮上方区域并内部滚动（与 showUsageSub 完全同款）
-  menuBox.style.width = w0 + 'px'
-  menuBox.style.maxWidth = w0 + 'px'
-  menuBox.style.height = h0 + 'px'
-  menuBox.style.overflow = 'hidden'
-  menuBox.style.display = 'flex'
-  menuBox.style.flexDirection = 'column'
-  try { if (menuRootView && usageArea && menuRootView.parentNode !== usageArea) usageArea.appendChild(menuRootView) } catch (err) {}
-  try {
-    usageArea.style.display = 'block'
-    // 关于内容从**下方**滑入；主菜单在**上方**同步滑出（zIndex 关系与记账视图一致）
-    aboutPanel.style.position = 'absolute'
-    aboutPanel.style.top = '0'
-    aboutPanel.style.left = '0'
-    aboutPanel.style.width = '100%'
-    aboutPanel.style.height = '100%'
-    aboutPanel.style.maxHeight = 'none'
-    aboutPanel.style.overflowY = 'auto'
-    aboutPanel.style.zIndex = '1'
-    aboutPanel.style.transform = 'translateY(100%)'
-    aboutPanel.style.transition = 'none'
-    aboutPanel.style.display = 'block'
-    aboutPanel.style.opacity = ''
-    if (menuRootView) {
-      menuRootView.style.display = 'block'
-      menuRootView.style.position = 'absolute'
-      menuRootView.style.top = '0'
-      menuRootView.style.left = '0'
-      menuRootView.style.width = '100%'
-      menuRootView.style.height = '100%'
-      menuRootView.style.zIndex = '2'
-      menuRootView.style.transform = 'translateY(0)'
-      menuRootView.style.transition = 'none'
-    }
-    setUsageNavBtn(true)
-    aboutLoad(false)
-    void usageArea.offsetHeight
-    aboutPanel.style.transition = 'transform .22s ease'
-    aboutPanel.style.transform = 'translateY(0)'
-    if (menuRootView) {
-      menuRootView.style.transition = 'transform .22s ease'
-      menuRootView.style.transform = 'translateY(-100%)'
-    }
-    // 动画结束后把主菜单叠层隐藏（仍留在 area 内，返回时复用同框滑回）——这一步是关键：
-    // 少了它就会看到"关于面板盖在主菜单上、两层糊在一起"（用户反馈的 bug 2）
-    if (aboutShowTimer) { clearTimeout(aboutShowTimer); aboutShowTimer = null }
-    aboutShowTimer = setTimeout(function () {
-      aboutShowTimer = null
-      try { if (aboutPanelOpen && menuRootView) menuRootView.style.display = 'none' } catch (err) {}
-    }, 240)
-  } catch (err) {}
-}
-function hideAboutSub() {
-  if (aboutShowTimer) { clearTimeout(aboutShowTimer); aboutShowTimer = null }
-  if (aboutHideTimer) { clearTimeout(aboutHideTimer); aboutHideTimer = null }
-  try { aboutFlashHide() } catch (err) {}
-  // 主菜单态（关于视图没开）被 closeMenu 误调时直接返回：不做整体滑回编排，
-  // 否则会把主菜单行瞬移进 usageArea，造成"内容瞬隐、仅底部按钮淡出"（与 hideUsageSub 同款守卫）
-  if (!aboutPanelOpen) { setUsageNavBtn(false); return }
-  aboutPanelOpen = false
-  if (!aboutPanel) { setUsageNavBtn(false); return }
-  setUsageNavBtn(false)
-  // 与记账视图同一套编排：主菜单临时叠进同一可视区（位于关于内容之下），
-  // 关于内容向下滑出、主菜单从上方滑入 ⇒ 观感是一张面板整体上下滑动
-  try {
-    if (menuRootView && usageArea && menuRootView.parentNode !== usageArea) usageArea.appendChild(menuRootView)
-  } catch (err) {}
-  try {
-    aboutPanel.style.position = 'absolute'
-    aboutPanel.style.top = '0'
-    aboutPanel.style.left = '0'
-    aboutPanel.style.width = '100%'
-    aboutPanel.style.height = '100%'
-    aboutPanel.style.zIndex = '2'
-    aboutPanel.style.transform = 'translateY(0)'
-    aboutPanel.style.opacity = '1'
-    aboutPanel.style.transition = 'none'
-    if (menuRootView) {
-      menuRootView.style.display = 'block'
-      menuRootView.style.position = 'absolute'
-      menuRootView.style.top = '0'
-      menuRootView.style.left = '0'
-      menuRootView.style.width = '100%'
-      menuRootView.style.height = '100%'
-      menuRootView.style.zIndex = '1'
-      menuRootView.style.transform = 'translateY(-100%)'
-      menuRootView.style.transition = 'none'
-    }
-    void usageArea.offsetHeight
-    aboutPanel.style.transition = 'transform .22s ease'
-    aboutPanel.style.transform = 'translateY(100%)'
-    if (menuRootView) {
-      menuRootView.style.transition = 'transform .22s ease'
-      menuRootView.style.transform = 'translateY(0)'
-    }
-  } catch (err) {}
-  aboutHideTimer = setTimeout(function () {
-    aboutHideTimer = null
-    try { if (aboutPanel) aboutPanel.style.display = 'none' } catch (err) {}
-    try {
-      if (aboutPanel) {
-        aboutPanel.style.transform = ''
-        aboutPanel.style.transition = ''
-        aboutPanel.style.width = ''
-        aboutPanel.style.height = ''
-        aboutPanel.style.position = ''
-        aboutPanel.style.top = ''
-        aboutPanel.style.left = ''
-        aboutPanel.style.zIndex = ''
-        aboutPanel.style.opacity = ''
-      }
-    } catch (err) {}
-    // 主菜单移回正常流位置（usageArea 之前），并清空全部内联样式 + 解除尺寸锁定
-    try {
-      if (menuRootView && usageArea) {
-        if (usageArea.contains(menuRootView)) menuBox.insertBefore(menuRootView, usageArea)
-        menuRootView.style.transform = ''
-        menuRootView.style.transition = ''
-        menuRootView.style.position = ''
-        menuRootView.style.top = ''
-        menuRootView.style.left = ''
-        menuRootView.style.width = ''
-        menuRootView.style.height = ''
-        menuRootView.style.zIndex = ''
-        menuRootView.style.display = ''
-      }
-    } catch (err) {}
-    try { usageArea.style.display = '' } catch (err) {}
-    try {
-      menuBox.style.width = ''
-      menuBox.style.maxWidth = ''
-      menuBox.style.height = ''
-      menuBox.style.overflow = ''
-      menuBox.style.display = ''
-      menuBox.style.flexDirection = ''
-    } catch (err) {}
-  }, 230)
-}
-function toggleAboutSub() {
-  if (aboutPanelOpen) { hideAboutSub(); return }
-  showAboutSub()
-}
-function closeAboutPanel() { hideAboutSub() }
-// v793：点版号 = 打开/关闭「关于 / 自检」
-// ⚠️ v817：**必须加 `menuOpen` 守卫** —— 菜单关闭时它是靠祖先的 `pointer-events:none` 挡点击的，
-//   一旦有人在 CSS 里给它开了 `pointer-events:auto`（v790-v801 就干过），它就会在看不见的时候抢点击
-//   （用户实测：点泡泡的带底色块 ⇒ 泡泡不翻页、反而打开了版号面板）。CSS 已收窄到 `.dshwv-menu-open` 下，
-//   这里再守一道，双保险。
-try {
-  menuVerEl.title = '点这里查看版本与自检信息'
-  menuVerEl.addEventListener('click', function (e) {
-    try { e.stopPropagation() } catch (err) {}
-    if (!menuOpen) return // 菜单没开 ⇒ 这一行不该接收任何点击
-    toggleAboutSub()
-  })
-} catch (err) {}
+menuVerEl.addEventListener('click', function () {
+  if (menuOpen) showMenuPage('about', true)
+})
 function usageMoney(x, currency) { return apiFmtMoney(x, currency || 'CNY') }
 function usageDayLabel(day) {
   try {
@@ -3290,14 +3012,9 @@ function renderUsagePanel() {
   buildUsageSubShell()
   refreshUsageMain()
 }
-// 子界面骨架:预警/预算设置(静态,不被刷新重建) + 记录区(可刷新);底部「‹ 返回」由 menuBox 底部固定按钮统一提供
+// 切页时保留设置区，定时刷新只重绘用量记录。
 function buildUsageSubShell() {
   usagePanel.innerHTML = ''
-  // 居中小标题
-  var subTitle = document.createElement('div')
-  subTitle.className = 'dshwv-usage-subtitle'
-  subTitle.textContent = '- = 小鲸鱼记账 = -'
-  usagePanel.appendChild(subTitle)
   // 预警与预算设置区(静态)
   buildUsageSettingsArea()
   usageMainEl = document.createElement('div')
@@ -20074,26 +19791,19 @@ function createQuickMenu() {
     var button = document.createElement('button')
     button.type = 'button'
     button.setAttribute('aria-label', label)
-    var icon = svg('svg')
-    icon.setAttribute('viewBox', '0 0 24 24')
-    icon.setAttribute('aria-hidden', 'true')
-    paths.forEach(function (d) {
-      var path = svg('path')
-      path.setAttribute('d', d)
-      icon.appendChild(path)
-    })
-    button.appendChild(icon)
+    button.appendChild(menuIcon(paths))
     button.addEventListener('click', activate)
     group.appendChild(button)
     return button
   }
-  var chat = action('和鲸鱼聊天', ['M20.5 11.4c0 4.5-3.9 7.7-8.6 7.7-1.3 0-2.5-.2-3.6-.7L4 20l1.2-4.4a7.3 7.3 0 0 1-1.7-4.5c0-4.4 3.8-7.6 8.5-7.6s8.5 3.4 8.5 7.9Z', 'M8.3 11.2h.2m3.4 0h.2m3.4 0h.2'], async function () {
+  var chat = action('和鲸鱼聊天', menuIcons.chat, async function () {
     if (chat.disabled) return
     chat.disabled = true
     closeQuickMenu()
     try { await openWidgetChat() } catch { dshwvToast('聊天暂时打不开，请再试一次') }
     finally { chat.disabled = false }
   })
+  action('游玩吧', menuIcons.play, function () { toggleMenu('play') })
   var mute = action('静音', ['M4 9h3.5L12 5v14l-4.5-4H4z', 'M15.5 8.7a5 5 0 0 1 0 6.6m2.9-9.5a9 9 0 0 1 0 12.4', 'm16 9.5 5 5m0-5-5 5'], function () {
     setQuickMute(!quickMuted)
     try { localStorage.setItem(quickMuteKey, quickMuted ? '1' : '0') } catch (err) {}
@@ -20101,7 +19811,6 @@ function createQuickMenu() {
   mute.setAttribute('aria-pressed', String(quickMuted))
   action('设置', ['m10 3-.5 2.2-1.6.9-2.2-.6-2 3.4 1.7 1.5v2.3l-1.7 1.6 2 3.4 2.2-.7 1.6.9.5 2.2h4l.5-2.2 1.6-.9 2.2.7 2-3.4-1.7-1.6v-2.3l1.7-1.5-2-3.4-2.2.6-1.6-.9L14 3z', 'M15.1 11.7a3.1 3.1 0 1 1-6.2 0 3.1 3.1 0 0 1 6.2 0Z'], function () {
     toggleMenu()
-    chatEntry.focus({ preventScroll: true })
   })
   window.addEventListener('storage', function (e) {
     if (e.storageArea === localStorage && (e.key === quickMuteKey || e.key === null)) setQuickMute(e.newValue === '1')
@@ -20128,11 +19837,13 @@ function positionQuickMenu() {
   var vp = viewport()
   var x = rect.left + rect.width / 2, y = rect.top + rect.height / 2
   var side = x < vp.w / 2 ? 1 : -1
-  var radius = clamp(rect.width / 2 + 33, 64, Math.max(64, Math.min(vp.w, vp.h) / 3))
+  var radius = clamp(rect.width / 2 + 33, 68, Math.max(68, Math.min(vp.w, vp.h) / 3))
   var margin = 30 // 按钮半径 22px，加上可见边距
   var tilt = clamp((margin + radius - y) / radius, 0, 1) - clamp((y + margin + radius - vp.h) / radius, 0, 1)
-  var points = [-60, 0, 60].map(function (angle) {
-    var rad = (angle + tilt * 55) * Math.PI / 180
+  var buttons = quickMenu.querySelectorAll('button')
+  var points = Array.from(buttons, function (_, i) {
+    var angle = -72 + i * 144 / (buttons.length - 1)
+    var rad = (angle + tilt * 50) * Math.PI / 180
     return { x: side * radius * Math.cos(rad), y: radius * Math.sin(rad) }
   })
   // 整段弧线一起挪入可用区域，贴角时也保持按钮间距。
@@ -20141,9 +19852,9 @@ function positionQuickMenu() {
   y = clamp(y, margin - Math.min.apply(null, ys), vp.h - margin - Math.max.apply(null, ys))
   quickMenu.style.left = x + 'px'
   quickMenu.style.top = y + 'px'
-  var first = points[0], last = points[2]
+  var first = points[0], last = points[points.length - 1]
   quickMenu.querySelector('.dshwv-quick-track path').setAttribute('d', 'M' + first.x + ' ' + first.y + ' A' + radius + ' ' + radius + ' 0 0 ' + (side > 0 ? 1 : 0) + ' ' + last.x + ' ' + last.y)
-  quickMenu.querySelectorAll('button').forEach(function (button, i) {
+  buttons.forEach(function (button, i) {
     var p = points[i]
     button.style.left = p.x + 'px'
     button.style.top = p.y + 'px'
@@ -20167,18 +19878,16 @@ function toggleQuickMenu(fromKeyboard) {
   quickMenu.querySelector('button').focus({ preventScroll: true, focusVisible: !!fromKeyboard })
 }
 var menuClosedAt = 0 // 最近一次关闭菜单的时刻(用于避免"关掉后同一次手势又把它长按打开")
-function toggleMenu() {
+function toggleMenu(page) {
   closeQuickMenu()
-  // v865（issue #237 后半）：打开菜单时补读一次 size 配置（别的端/别的标签改过也能立刻生效）
+  if (menuOpen) { closeMenu(); return }
   try { resyncSizeCfg() } catch (err) {}
-  menuOpen = !menuOpen
-  if (menuOpen) positionMenu()
-  menuBox.classList.toggle('dshwv-menu-open', menuOpen)
-  menuBtn.setAttribute('aria-expanded', String(menuOpen))
-  if (menuOpen && !menuBtnHide) menuBtn.classList.add('dshwv-menu-btn-visible')
-  // 汉堡按钮关闭菜单时同样复位用量子界面(用量态时滑回主菜单态,
-  // 主菜单态时 hideUsageSub 守卫直接返回),避免下次打开仍停留在用量视图
-  if (!menuOpen) { closeUsagePanel(); closeAboutPanel() }
+  menuOpen = true
+  menuBox.inert = false
+  menuBox.classList.add('dshwv-menu-open')
+  menuBtn.setAttribute('aria-expanded', 'true')
+  if (!menuBtnHide) menuBtn.classList.add('dshwv-menu-btn-visible')
+  showMenuPage(page || 'home', true)
 }
 function closeMenu() {
   menuOpen = false
@@ -20187,11 +19896,19 @@ function closeMenu() {
   menuBtn.setAttribute('aria-expanded', 'false')
   closeRolePanel()
   closeAudioGroupPanel()
-  closeUsagePanel()
-  closeAboutPanel()
+  menuBox.inert = true
+  showMenuPage('home', false)
   root.style.transition = ''
   snapCheck()
 }
+menuBox.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (menuPage !== 'home') { showMenuPage('home', true); closeRolePanel(); closeAudioGroupPanel(); return }
+  closeMenu()
+  if (!menuBtnHide) menuBtn.focus({ preventScroll: true })
+})
 function snapCheck() {
   if (!snapConfig || snapConfig.mode === 'off') return
   var rect = root.getBoundingClientRect()

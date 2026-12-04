@@ -24,7 +24,7 @@ async function exercise() {
     }
     throw Error(label)
   }
-  const button = (root, text) => [...root.querySelectorAll('button')].find(node => node.textContent === text)
+  const button = (root, text) => [...root.querySelectorAll('button')].find(node => node.textContent === text || node.getAttribute('aria-label') === text)
   const tap = (dialog, outside, endOutside = outside) => {
     const rect = dialog.getBoundingClientRect()
     const dispatch = (type, out) => dialog.dispatchEvent(new PointerEvent(type, {
@@ -47,9 +47,23 @@ async function exercise() {
   }
   await wait('right click on the loaded pet', () => { context(); return !quick.hidden })
   const shortcuts = [...quick.querySelectorAll('button')]
-  if (quick.hidden || shortcuts.map(b => b.getAttribute('aria-label')).join('/') !== '和鲸鱼聊天/静音/设置' ||
+  if (quick.hidden || shortcuts.map(b => b.getAttribute('aria-label')).join('/') !== '和鲸鱼聊天/游玩吧/静音/设置' ||
       shortcuts.some(b => b.textContent || b.title || !b.querySelector('svg'))) throw Error('icon-only shortcuts')
-  const mute = shortcuts[1]
+  const mute = button(quick, '静音')
+  const widgetRoot = avatar.closest('.dshwv-root')
+  const originalStyle = widgetRoot.style.cssText
+  const keyboardMenu = () => menu.dispatchEvent(new KeyboardEvent('keydown', {key:'F10',shiftKey:true,bubbles:true}))
+  try {
+    for (const left of [0, innerWidth - widgetRoot.offsetWidth]) for (const top of [0, innerHeight - widgetRoot.offsetHeight]) {
+      keyboardMenu()
+      Object.assign(widgetRoot.style, {left:left+'px',top:top+'px',bottom:'auto',right:'auto',transition:'none'})
+      keyboardMenu()
+      await Promise.all(shortcuts.flatMap(b=>b.getAnimations()).map(a=>a.finished))
+      const rects = shortcuts.map(b=>b.getBoundingClientRect())
+      if (rects.some(r=>r.left<0 || r.top<0 || r.right>innerWidth || r.bottom>innerHeight)) throw Error('quick action outside viewport')
+      if (rects.some((a,i)=>rects.slice(i+1).some(b=>Math.hypot(a.x-b.x,a.y-b.y) < a.width))) throw Error('quick actions overlap')
+    }
+  } finally { widgetRoot.style.cssText = originalStyle }
   const afterReload = Boolean(sessionStorage.getItem('verify-reload'))
   if (mute.getAttribute('aria-pressed') !== String(afterReload)) throw Error('mute state after loading')
   mute.click()
@@ -65,18 +79,39 @@ async function exercise() {
   document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0, clientX: 1, clientY: 1 }))
   if (!quick.hidden) throw Error('outside shortcut dismissal')
   context()
-  shortcuts[2].click()
+  button(quick, '设置').click()
   if (!quick.hidden) throw Error('gear left shortcuts open')
   const launch = await wait('chat entry in open menu', () => button(document.querySelector('.dshwv-menu-open') || document.createElement('div'), '和鲸鱼聊天'))
   const menuBox = launch.closest('.dshwv-menu')
-  const ledger = menuBox.querySelector('.dshwv-ledger-nav button')
-  const rootView = menuBox.querySelector('.dshwv-menuview')
-  await wait('chat entry portrait', () => launch.querySelector('img')?.naturalWidth === 256)
+  const back = button(menuBox, '返回首页')
+  const ledger = button(menuBox, '小鲸鱼记账')
+  const widget = button(menuBox, '挂件设置')
+  const play = button(menuBox, '游玩吧')
+  const visible = node => Boolean(node?.offsetHeight)
+  const home = () => menuBox.dataset.page === 'home' && visible(launch) && !visible(back)
+  await wait('home portrait', () => menuBox.querySelector('header img')?.naturalWidth === 256)
+  if (!home() || visible(button(menuBox,'刷 B 站')) || visible(menuBox.querySelector('fieldset input')) ||
+      menuBox.querySelectorAll('.dshwv-hub-grid:not([hidden]) button').length !== 5) throw Error('home should show only categories')
+  widget.click()
+  const size = menuBox.querySelector('[aria-label="挂件大小"]')
+  if (!visible(size) || visible(launch) || !visible(button(menuBox,'管理素材'))) throw Error('widget submenu')
+  back.click()
+  if (!home() || document.activeElement !== widget) throw Error('widget back target')
+  play.click()
+  if (!visible(button(menuBox,'刷 B 站')) || !visible(button(menuBox,'逛贴吧')) || visible(size)) throw Error('play submenu')
+  back.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+  if (!home() || document.activeElement !== play) throw Error('play keyboard return')
   if (menu.getAttribute('aria-expanded') !== 'true' || menuBox.querySelectorAll('fieldset input[type=checkbox]:not([id])').length) throw Error('menu controls lack labels or state')
   ledger.click()
-  await wait('accounting submenu', () => ledger.textContent.includes('返回') && menuBox.querySelector('.dshwv-usage-subtitle')?.offsetHeight)
-  ledger.click()
-  await wait('main menu restored after accounting', () => rootView.parentElement === menuBox && launch.offsetHeight)
+  await wait('accounting submenu', () => menuBox.dataset.page === 'ledger' && visible(menuBox.querySelector('.dshwv-usagebody')))
+  back.click()
+  if (!home() || document.activeElement !== ledger) throw Error('accounting return')
+  const version = menuBox.querySelector('.dshwv-ver')
+  await wait('version entry', () => visible(version))
+  version.click()
+  await wait('about submenu', () => menuBox.dataset.page === 'about' && visible(menuBox.querySelector('.dshwv-about')))
+  back.click()
+  if (!home() || document.activeElement !== version) throw Error('about return')
   launch.click()
   const chat = await wait('chat dialog', () => document.querySelector('dialog[data-whale-chat][open]'))
   await wait('packaged portrait', () => chat.querySelector('.sw-mark')?.naturalWidth === 256)
@@ -211,8 +246,10 @@ async function exercise() {
   await send('QQ群 42 group1 授权 member1 主人', '请在「小鲸鱼设置 → QQ 群权限」修改')
   tap(chat, true)
   for (const entry of ['逛贴吧', '刷 B 站']) {
-    menu.click()
-    button(document.querySelector('.dshwv-menu-open'), entry).click()
+    context()
+    button(quick, '游玩吧').click()
+    if (!quick.hidden || menuBox.dataset.page !== 'play' || !visible(back)) throw Error('gamepad did not open the play page')
+    button(menuBox, entry).click()
     const feed = await wait(entry, () => document.querySelector('[data-whale-browser][open] details')?.closest('dialog'))
     if (button(feed, '关闭') || button(feed, '刷新列表')) throw Error('unexpected feed controls')
     const card = feed.querySelector('details')
@@ -235,8 +272,14 @@ async function exercise() {
     await wait('feed cleanup', () => !feed.isConnected)
   }
   menu.click()
-  button(document.querySelector('.dshwv-menu-open'), '小鲸鱼设置').click()
-  const fromSettings = await wait('open settings directly', () => document.querySelector('dialog[data-whale-settings][open]'))
+  if (!home()) throw Error('reopened menu did not reset')
+  button(menuBox, '小鲸鱼设置').click()
+  const firstSettings = await wait('open settings directly', () => document.querySelector('dialog[data-whale-settings][open]'))
+  tap(firstSettings,true)
+  context()
+  button(quick,'游玩吧').click()
+  button(menuBox,'浏览手账').click()
+  const fromSettings = await wait('open journal from play', () => document.querySelector('dialog[data-whale-settings][open]'))
   const journal = await wait('settings loaded', () => button(fromSettings, '浏览手账'))
   journal.click()
   await wait('video notes in journal', () => fromSettings.textContent.includes('看到了星图'))
@@ -343,6 +386,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   const result = Promise.withResolvers()
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost').pathname
+    if (url === '/dsh-whale/size.json' && req.method === 'GET') return res.end(JSON.stringify({versionLabel:'0.13.0'}))
     if (url === '/dsh-whale/chat.json') return chat(req, res)
     if (url === '/dsh-whale/social-settings.json') return settings(req, res)
     if (url === '/dsh-whale/avatar.png' || url === '/dsh-whale/image.png') {
