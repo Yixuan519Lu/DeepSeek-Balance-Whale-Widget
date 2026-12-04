@@ -151,11 +151,10 @@ async function exercise() {
   if (settings.value !== '阿鲸') throw Error('chat → settings')
   settings.value = '圆鲸'
   const panel = settings.closest('dialog')
-  const saved = () => panel.querySelector('[role=status]').textContent === '已保存'
-  button(panel,'保存身份资料').click()
-  await wait('save identity',saved)
+  if (button(panel,'身份资料') || button(panel,'核心人设') || panel.querySelectorAll('textarea').length !== 1) throw Error('duplicate personality editors')
+  if (panel.querySelector('.sw-persona-signature p')?.textContent !== '纸飞机顺着海风飞。') throw Error('missing current signature')
   async function core(dialog) {
-    button(dialog,'核心人设').click()
+    button(dialog,'鲸鱼人设').click()
     const area = await wait('Markdown editor',()=>[...dialog.querySelectorAll('label')].find(n=>n.textContent.includes('人设正文'))?.querySelector('textarea'))
     const select=area.closest('section').querySelector('select')
     select.value='all'; select.dispatchEvent(new Event('change'))
@@ -165,7 +164,8 @@ async function exercise() {
   if (!personaText.value.includes('## 工作原则')) throw Error('missing packaged Markdown')
   const picker=personaText.closest('section').querySelector('select')
   picker.value='0'; picker.dispatchEvent(new Event('change'))
-  personaText.value+='讲到星图会眼睛发亮。'; personaText.dispatchEvent(new Event('input'))
+  if (!personaText.value.includes('表达偏好：简短')) throw Error('missing migrated voice')
+  personaText.value=personaText.value.replace('表达偏好：简短','表达偏好：简明亲切')+'讲到星图会眼睛发亮。'; personaText.dispatchEvent(new Event('input'))
   picker.value='3'; picker.dispatchEvent(new Event('change'))
   personaText.value+='先核对版本。'; personaText.dispatchEvent(new Event('input'))
   picker.value='all'; picker.dispatchEvent(new Event('change'))
@@ -179,13 +179,11 @@ async function exercise() {
   button(interests, '将主题加入公开人设草稿').click()
   await wait('interest in persona draft', () => personaText.value.includes('最近常留意「星图」'))
   const stored = await (await fetch('/dsh-whale/social-settings.json')).json()
-  if (stored.profile.persona.markdown.includes('最近常留意') || personaText.value.includes('只供自己看')) throw Error('unreviewed or private material in persona')
+  if (stored.profile.persona.name!=='阿鲸' || stored.profile.persona.markdown.includes('最近常留意') || personaText.value.includes('只供自己看')) throw Error('unreviewed or private material in persona')
   button(panel, '保存人设').click()
   await wait('saved from settings', () => panel.querySelector('[role=status]').textContent === '已保存')
-  button(panel,'身份资料').click()
-  await wait('identity reflects saved core',()=>panel.querySelector('.sw-persona-excerpt')?.textContent.includes('讲到星图会眼睛发亮。'))
-  button(panel,'编辑这段人设').click()
-  await wait('identity links to the right section',()=>picker.value==='0' && personaText.value.includes('讲到星图会眼睛发亮。'))
+  const committed = await (await fetch('/dsh-whale/social-settings.json')).json()
+  if (committed.profile.persona.voice!=='简明亲切' || !committed.profile.persona.markdown.includes('讲到星图会眼睛发亮。')) throw Error('tone diverged from document')
   await wait('settings rename updates heading', () => speakerIs('圆鲸'))
   if (chat.querySelector('.sw-signature').textContent !== '纸飞机顺着海风飞。') throw Error('renaming cleared signature')
   tap(panel, true)
@@ -268,13 +266,17 @@ async function exercise() {
   button(fromSettings, '载入初始人设').click()
   await core(fromSettings)
   if (savedPersona.value.includes('最近常留意') || !savedPersona.value.includes('## 称呼与语气')) throw Error('template restore did not populate editor')
-  button(fromSettings,'每日签名').click()
+  if (!button(fromSettings,'每日签名')) throw Error('missing standalone signature tab')
+  button(fromSettings,'编辑每日签名').click()
   const preference=await wait('signature preferences',()=>[...fromSettings.querySelectorAll('label')].find(n=>n.textContent.includes('签名的补充偏好'))?.querySelector('textarea'))
   if (!preference.value.includes('好奇')) throw Error('missing signature preference')
   const signatureInput=preference.closest('section').querySelector('input')
   signatureInput.value='本鲸也认得这颗星。'
   button(fromSettings,'保存当前签名').click()
   await wait('manual signature applied to the chat',()=>chat.querySelector('.sw-signature').textContent===signatureInput.value)
+  button(fromSettings,'鲸鱼人设').click()
+  if (fromSettings.querySelector('.sw-persona-signature p').textContent !== signatureInput.value) throw Error('manual signature missing in persona')
+  button(fromSettings,'每日签名').click()
   preference.value='简短含蓄'
   button(fromSettings,'保存签名偏好').click()
   await wait('signature saved',()=>fromSettings.querySelector('[role=status]').textContent==='已保存')
@@ -326,7 +328,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   }
   const settings = settingsHandler({ store: profile, activity, life, readBody, cleanReadings:readingCleanup(dir), accounts: connections({ resolve: async () => null }, async () => '') })
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
-    '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/social-browser.js': 'social-browser.js' }
+    '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/persona-markdown.js':'persona-markdown.js', '/dsh-whale/social-browser.js': 'social-browser.js' }
   const result = Promise.withResolvers()
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost').pathname

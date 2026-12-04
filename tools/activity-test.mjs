@@ -39,7 +39,8 @@ test('daily signature uses persona and recent readings once per Beijing day acro
     calls++
     if (fail) return new Response('', { status: 502 })
     const material = JSON.parse(JSON.parse(body).messages[1].content)
-    assert.equal(material.persona.voice, '简短俏皮')
+    assert.match(material.persona.markdown, /表达偏好：简短俏皮/)
+    assert.equal(material.persona.voice, undefined)
     assert.match(material.persona.markdown, /铁盆盛白米饭/)
     assert.equal(material.signatureStyle, '留意风的声音')
     assert.ok(!JSON.stringify(material).includes('喜欢用拟声词'))

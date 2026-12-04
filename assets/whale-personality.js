@@ -1,38 +1,17 @@
-// Section offsets refer to the original Markdown, so editing one section preserves the others.
-export function soulSections(source) {
-  const sections = []
-  let fence = ''
-  for (const match of source.matchAll(/[^\n]+|\n/g)) {
-    const line = match[0]
-    if (line === '\n') continue
-    if (fence) {
-      const close = /^ {0,3}(`+|~+)\s*$/.exec(line)
-      if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = ''
-      continue
-    }
-    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line)
-    if (opening) { fence = opening[1]; continue }
-    const heading = /^ {0,3}##[ \t]+(.+?)\s*$/.exec(line)
-    if (!heading) continue
-    if (sections.length) sections.at(-1).end = match.index
-    sections.push({title:heading[1], start:match.index + line.length, end:source.length})
-  }
-  return sections
-}
+import { soulSections } from './persona-markdown.js'
 
 export function mountPersonality(page, {el, section, field, control, call, save, state, status, preview, openJournal}) {
   const menu = el(page, 'nav')
   menu.className = 'sw-persona-nav'
   menu.setAttribute('aria-label', '人格与记忆模块')
   const modules = new Map()
-  let refreshIdentity = () => {}
-  let identityConflict = () => false
+  let syncProfile = profile => { state.profile = profile }
+  let signatureText
   function show(title) {
     for (const [name, item] of modules) {
       item.panel.hidden = name !== title
       item.button.setAttribute('aria-pressed', String(name === title))
     }
-    if (title === '身份资料') refreshIdentity()
     const item = modules.get(title)
     if (!item.loaded) {
       item.loaded = true
@@ -53,55 +32,18 @@ export function mountPersonality(page, {el, section, field, control, call, save,
     modules.set(title,{button,panel,mount,loaded:false})
   }
 
-  const persona = state.profile.persona
-  let source = persona.markdown
+  let baseline = state.profile.persona
+  let source = baseline.markdown
   let editSource
-  module('身份资料', panel => {
-    const group = section('公开身份',panel)
-    const name = field(group,'名字',persona.name,32)
-    const voice = field(group,'补充语气和表达习惯',persona.voice,500,'textarea')
-    voice.placeholder = '可选，例如：回答技术问题时更简短'
-    const heading = el(group,'strong')
-    const excerpt = el(group,'p')
-    excerpt.className = 'sw-persona-excerpt'
-    function publicStyle() {
-      const markdown = state.profile.persona.markdown || ''
-      const sections = soulSections(markdown)
-      const part = sections.find(s => s.title === '称呼与语气') || sections[0]
-      heading.textContent = part ? '核心人设 · '+part.title : '核心人设'
-      excerpt.textContent = part ? markdown.slice(part.start,part.end).trim() : markdown
-      return part ? sections.indexOf(part) : 'all'
-    }
-    let baseline = state.profile.persona
-    identityConflict = next =>
-      (name.value !== baseline.name && next.name !== baseline.name) ||
-      (voice.value !== baseline.voice && next.voice !== baseline.voice)
-    refreshIdentity = () => {
-      const latest = state.profile.persona
-      if (name.value === baseline.name) name.value = latest.name
-      if (voice.value === baseline.voice) voice.value = latest.voice
-      baseline = latest
-      publicStyle()
-    }
-    refreshIdentity()
-    control(group,'保存身份资料',async()=>{
-      await save({action:'persona',name:name.value,voice:voice.value})
-      name.value = state.profile.persona.name
-      voice.value = state.profile.persona.voice
-      refreshIdentity()
-    })
-    if (state.personaEditor) control(group,'编辑这段人设',async()=>{
-      const index = publicStyle()
-      show('核心人设')
-      await Promise.resolve()
-      // A previously edited full document may have renamed or removed the section.
-      const parts = soulSections(source)
-      editSource(source,parts[index] ? index : 'all')
-    })
-    control(group,'试一句已保存的人设',preview)
-  })
-  if (state.personaEditor) module('核心人设', panel => {
-    const group = section('核心人设',panel)
+  module('鲸鱼人设', panel => {
+    const profile = section('昵称与签名', panel)
+    const name = field(profile, '昵称', baseline.name, 32)
+    const signature = el(profile, 'div')
+    signature.className = 'sw-persona-signature'
+    el(signature, 'small', '当前签名')
+    signatureText = el(signature, 'p', state.signature || '还没有签名')
+    control(profile,'编辑每日签名',()=>show('每日签名'))
+    const group = section('人设章节', panel)
     const editor = state.personaEditor
     const select = el(el(group,'label','编辑章节'),'select')
     const area = field(group,'人设正文（Markdown）','',editor.maxLength,'textarea')
@@ -116,10 +58,24 @@ export function mountPersonality(page, {el, section, field, control, call, save,
       const parts = soulSections(source)
       parts.forEach((part,i)=>{el(select,'option',part.title).value=String(i)})
       el(select,'option','完整 Markdown').value='all'
-      select.value = mode === 'all' || !parts.length ? 'all' : String(mode)
+      select.value = mode === 'all' || !parts[mode] ? 'all' : String(mode)
     }
     editSource = (next,mode='all') => { source=next; options(mode); selectSection() }
     editSource(source,0)
+    syncProfile = next => {
+      const latest = next.persona
+      const nameEdited = name.value !== baseline.name
+      const textEdited = source !== baseline.markdown
+      if ((nameEdited && latest.name !== baseline.name && name.value !== latest.name) ||
+          (textEdited && latest.markdown !== baseline.markdown && source !== latest.markdown)) {
+        status.textContent = '人设已从其他位置更新。请重新打开设置，核对后再保存。'
+        return
+      }
+      if (!nameEdited) name.value = latest.name
+      if (!textEdited && source !== latest.markdown) editSource(latest.markdown,select.value)
+      baseline = latest
+      state.profile = next
+    }
     select.onchange = selectSection
     area.oninput = () => {
       if (!range) { source=area.value; options('all'); return }
@@ -129,7 +85,15 @@ export function mountPersonality(page, {el, section, field, control, call, save,
     }
     el(group,'small','按章节修改，或切到完整 Markdown 添加自定义二级标题。保存后用于各平台。')
     control(group,'保存人设',async()=>{
-      await save({action:'personaDocument',markdown:source})
+      const submittedName = name.value
+      const submittedText = source
+      if (baseline.name !== state.profile.persona.name || baseline.markdown !== state.profile.persona.markdown) {
+        throw Error('已保存的人设发生变化，请重新打开设置核对。')
+      }
+      await save({action:'personaDocument',name:submittedName,markdown:submittedText})
+      baseline = state.profile.persona
+      if (name.value === submittedName) name.value = baseline.name
+      if (source === submittedText && source !== baseline.markdown) editSource(baseline.markdown, select.value)
     })
     control(group,'载入初始人设',()=>{
       editSource(editor.template,0)
@@ -149,7 +113,7 @@ export function mountPersonality(page, {el, section, field, control, call, save,
       else next=source.slice(0,sections[index].start)+'\n\n'+line+'\n'+source.slice(sections[index].start)
     }
     if (next.length>state.personaEditor.maxLength) throw Error('正文空间不足，请先精简人设。')
-    show('核心人设')
+    show('鲸鱼人设')
     await Promise.resolve()
     editSource(next,index<0?sections.length:index)
     status.textContent='已带入公开人设草稿，可编辑，点「保存人设」后生效。'
@@ -258,14 +222,12 @@ export function mountPersonality(page, {el, section, field, control, call, save,
       voice.value = state.profile.signatureStyle
     })
   })
-  show('身份资料')
-  return profile => {
-    if (state.profile.persona.markdown !== profile.persona.markdown || identityConflict(profile.persona)) {
-      status.textContent = '人设已从其他位置更新。请重新打开设置，核对后再保存。'
-      return
-    }
-    state.profile = profile
-    refreshIdentity()
+  show('鲸鱼人设')
+  return {
+    syncProfile: profile => syncProfile(profile),
+    setSignature(text) {
+      if (signatureText) signatureText.textContent = text || '还没有签名'
+    },
   }
 }
 

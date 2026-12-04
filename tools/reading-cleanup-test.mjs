@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { readingCleanup } from '../lib/reading-cleanup.mjs'
 import { profileStore } from '../lib/whale-profile.mjs'
 import { activityStore } from '../lib/social-activity.mjs'
-import { soulSections } from '../assets/whale-personality.js'
+import { soulSections } from '../assets/persona-markdown.js'
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-clean-'))

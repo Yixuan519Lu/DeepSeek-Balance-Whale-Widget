@@ -23,7 +23,8 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
   let state
   let recordsView
   let settingsChanged = false
-  let syncIdentity
+  let personaView
+  let signatureRevision = 0
   let updateSwitches
   const verified = new Map()
   root.classList.add('whale-settings')
@@ -53,16 +54,23 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
     return input
   }
   const call = (body) => settingsRequest(settingsUrl, body, lifetime.signal)
+  function showSignature(text) {
+    if (!state) return
+    state.signature = text
+    personaView?.setSignature(text)
+  }
+  document.addEventListener('dsh-whale:signature', event => {
+    signatureRevision++
+    showSignature(event.detail)
+  }, {signal:lifetime.signal})
   document.addEventListener('dsh-whale:chat-settings-saved', async () => {
     settingsChanged = true
-    const update = updateSwitches || syncIdentity
+    const update = updateSwitches || personaView
     if (!update) return
     try {
       const { profile } = await call()
-      if (update !== (updateSwitches || syncIdentity) || lifetime.signal.aborted || profile.revision < state.profile.revision) return
-      // Only refresh the open identity form for chat edits. Concurrent edits to the
-      // persona document keep the old revision so its pending draft gets a conflict.
-      if (update === syncIdentity) return syncIdentity(profile)
+      if (update !== (updateSwitches || personaView) || lifetime.signal.aborted || profile.revision < state.profile.revision) return
+      if (update === personaView) return personaView.syncProfile(profile)
       state.profile = profile
       update()
     } catch (err) { if (!lifetime.signal.aborted) status.textContent = err.message }
@@ -70,7 +78,7 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
   async function save(change) {
     const result = await call({ ...change, revision: state.profile.revision })
     state.profile = result.profile
-    if (change.action === 'persona') {
+    if (change.action === 'persona' || change.action === 'personaDocument') {
       document.dispatchEvent(new CustomEvent('dsh-whale:speaker', {
         detail: { name: result.profile.persona.name, revision: result.profile.revision },
       }))
@@ -116,7 +124,7 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
     }
   }
   function personality() {
-    syncIdentity = mountPersonality(page, { el, section, field, control, call, save, state, status,
+    personaView = mountPersonality(page, { el, section, field, control, call, save, state, status,
       openJournal: () => { current = '观影手账'; render() },
       preview: async () => {
         status.textContent = '正在生成示例…'
@@ -324,7 +332,7 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
   function render() {
     recordsView = null
     updateSwitches = null
-    syncIdentity = null
+    personaView = null
     nav.replaceChildren()
     page.replaceChildren()
     for (const tab of Object.keys(tabs)) {
@@ -338,9 +346,11 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
     tabs[current]()
   }
   async function reload() {
+    const signatureAtStart = signatureRevision
     const next = await call()
     if (lifetime.signal.aborted) return
     if (state && next.profile.revision < state.profile.revision) next.profile = state.profile
+    if (state && signatureAtStart !== signatureRevision) next.signature = state.signature
     state = next
     settingsChanged = false
     verified.clear()
@@ -350,6 +360,15 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
   status.textContent = '正在读取设置…'
   reload().catch(err => { if (!lifetime.signal.aborted) { status.textContent = err.message; control(nav, '重试', reload) } })
   watchSnapshots(async () => {
+    if (personaView && root.isConnected) {
+      const active = personaView
+      const revision = signatureRevision
+      try {
+        const speaker = await settingsRequest(settingsUrl + '?view=speaker', null, lifetime.signal)
+        if (active === personaView && revision === signatureRevision) showSignature(speaker.signature)
+      } catch { /* Keep the last signature while the host is unavailable. */ }
+      return
+    }
     const view = recordsView
     if (!view || !root.isConnected) return
     try {

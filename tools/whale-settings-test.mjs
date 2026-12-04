@@ -5,6 +5,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { profileStore } from '../lib/whale-profile.mjs'
+import { personaLimit, setTonePreference, tonePreference } from '../lib/whale-persona.mjs'
 import { socialHandler } from '../lib/social.mjs'
 import { connections, settingsHandler } from '../lib/whale-connections.mjs'
 
@@ -29,18 +30,50 @@ test('legacy profiles inherit the shipped Markdown and retain edits across old c
   assert.match(template, /## 称呼与语气[\s\S]+## 性格与日常[\s\S]+## 浏览与分享[\s\S]+## 工作原则/)
   const old = store.update({action:'persona',revision:0,name:'我的鲸鱼',voice:'保留原来的语气'})
   old.signatureStyle = ''
-  delete old.persona.markdown
+  old.persona = {name:'我的鲸鱼',voice:'保留原来的语气'}
   const db = new DatabaseSync(path.join(dir,'whale-social.sqlite'))
   try { db.prepare('UPDATE profile SET data=? WHERE id=1').run(JSON.stringify(old)) } finally { db.close() }
-  assert.deepEqual(store.read().persona,{...old.persona,markdown:template})
+  const migrated = store.read().persona
+  assert.equal(migrated.name,old.persona.name)
+  assert.equal(tonePreference(migrated.markdown),old.persona.voice)
+  assert.equal(setTonePreference(migrated.markdown,''), template)
+  assert.equal(migrated.voice,undefined)
   assert.match(store.read().signatureStyle,/普通话/)
   const data = {action:'personaDocument',revision:old.revision,...old.persona,markdown:'# 自己的鲸鱼\n\n先观察星图。'}
   const edited = store.update(data)
   assert.throws(()=>store.update({...data, markdown:'过期'}, 'qq'),{status:403})
   assert.throws(()=>store.update({...data, markdown:'过期'}),{status:409})
-  assert.throws(()=>store.update({...data, revision:edited.revision, markdown:'字'.repeat(3001)}),{status:400})
+  assert.throws(()=>store.update({...data, revision:edited.revision, markdown:'字'.repeat(personaLimit+1)}),{status:400})
   store.update({action:'persona',revision:edited.revision,name:'新昵称',voice:''})
-  assert.deepEqual(profileStore(dir).read().persona,{name:'新昵称',voice:'',markdown:data.markdown})
+  assert.deepEqual(profileStore(dir).read().persona,{name:'新昵称',markdown:data.markdown})
+})
+
+test('legacy tone joins full or custom documents once and later edits share the same section', t => {
+  const {store,dir} = createStore(t)
+  const legacy = store.update({action:'persona',revision:0,name:'圆鲸'})
+  const markdown = '~~~md\n## 称呼与语气\n~~~\n## 观察\n'.padEnd(3000,'鲸')
+  const voice = '先核实。\n## 这是语气里的文字\n'+'长'.repeat(460)
+  legacy.persona = {name:'圆鲸',markdown,voice}
+  const db = new DatabaseSync(path.join(dir,'whale-social.sqlite'))
+  try { db.prepare('UPDATE profile SET data=? WHERE id=1').run(JSON.stringify(legacy)) } finally {db.close()}
+  const joined = store.read().persona.markdown
+  assert.ok(joined.startsWith(markdown))
+  assert.equal(tonePreference(joined),voice)
+  assert.equal(joined,store.read().persona.markdown)
+  const changed = store.update({action:'personaDocument',revision:legacy.revision,name:'阿鲸',markdown:joined.replace('先核实。','先核对。')})
+  assert.equal(changed.persona.name,'阿鲸')
+  assert.equal(changed.persona.voice,undefined)
+  assert.throws(()=>store.update({action:'personaDocument',revision:changed.revision,name:'别名',markdown:' '}),{status:400})
+  assert.deepEqual(store.read().persona,changed.persona)
+  const renamed = store.update({action:'persona',revision:changed.revision,name:'小蓝'})
+  assert.equal(renamed.persona.markdown,changed.persona.markdown)
+  const short = store.update({action:'persona',revision:renamed.revision,voice:'说短句。'})
+  assert.equal(tonePreference(short.persona.markdown),'说短句。')
+  assert.ok(short.persona.markdown.startsWith(markdown))
+  assert.ok(!short.persona.markdown.includes('先核对。'))
+  assert.deepEqual(profileStore(dir).read().persona,short.persona)
+  const moved = '## 称呼与语气\n\n~~~\n> 表达偏好：这是示例\n~~~\n\n自己写的称呼。\n\n> 表达偏好：简短\n\n## 日常\n常看星星。'
+  assert.equal(setTonePreference(moved,'温和'),moved.replace('简短','温和'))
 })
 
 test('persistent settings, scoped rules, conflicts and revocation', t => {

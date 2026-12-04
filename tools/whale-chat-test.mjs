@@ -49,6 +49,7 @@ test('both settings surfaces share values, revisions and a single atomic pause a
   const before = (await settings()).data.profile
   assert.equal(before.persona.name, '阿鲸')
   assert.equal(before.persona.voice, '保留 B 站 的空格')
+  assert.match(before.persona.markdown, /## 称呼与语气\s+> 表达偏好：保留 B 站 的空格/)
   assert.deepEqual(before.platforms.bili, { interests: '物理、科技', drafts: false })
   assert.match((await say('查看设置')).data.text, /草稿关闭期间暂停接话/)
   assert.equal((await say('暂停自动回复')).data.settingsPage, '后台与聊天')
