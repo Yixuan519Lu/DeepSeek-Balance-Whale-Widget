@@ -7,6 +7,7 @@ import { profileStore } from '../lib/whale-profile.mjs'
 import { activityStore } from '../lib/social-activity.mjs'
 import { settingsHandler } from '../lib/whale-connections.mjs'
 import { chatHandler } from '../lib/whale-chat.mjs'
+import { callTool, completion, fixtureReply } from './chat-model-fixture.mjs'
 
 function fixture(t, overrides = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-chat-'))
@@ -15,7 +16,8 @@ function fixture(t, overrides = {}) {
   const readBody = req => req.body
   const now = Date.parse('2026-12-03T16:01:00Z')
   const item = { id: 'test', title: '纸飞机挑战', description: '用一张纸飞过操场。', author: '鲸友', url: 'https://www.bilibili.com/video/BV1234567890/' }
-  const chat = chatHandler({ profile, activity, readBody, resolveKey: async () => '', browse: async () => [item], now: () => now, ...overrides })
+  const chat = chatHandler({ profile, activity, readBody, resolveKey: async () => 'fixture', browse: async () => [item], now: () => now,
+    request: async (_, { body }) => completion(fixtureReply(JSON.parse(body))), ...overrides })
   const settings = settingsHandler({ store: profile, accounts: { snapshot: async () => ({}) }, activity, readBody })
   async function call(handler, method, body) {
     const response = {}
@@ -80,13 +82,15 @@ test('one-off browsing returns a real source, shares the reading diary, and uses
   assert.equal((await say('去逛贴吧')).data.sources[0].title, item.title)
 })
 
-test('private follow-up gets the transcript and dated reading material; model cannot write settings', async t => {
+test('private follow-up gets the transcript and dated reading material; advice only changes settings when requested', async t => {
   const calls = []
   const responses = [
+    callTool('today_readings'),
     { content: '这架纸飞机让我想到翼展。' },
     { tool_calls: [{ function: { name: 'browse_feed', arguments: '{"platform":"bili"}' } }] },
-    { tool_calls: [{ function: { name: 'suggest_setting', arguments: '{"command":"把名字改成圆鲸"}' } }] },
+    callTool('suggest_setting', { field: 'name', value: '圆鲸' }),
     { tool_calls: [{ function: { name: 'pauseReplies', arguments: '{}' } }] },
+    callTool('change_setting', { field: 'name', value: '圆鲸' }),
   ]
   const { say, profile, activity, item, now } = fixture(t, {
     resolveKey: async () => 'test-key',
@@ -96,8 +100,8 @@ test('private follow-up gets the transcript and dated reading material; model ca
   const prior = await say('今天逛了什么')
   const history = [{ role: 'user', content: '今天逛了什么' }, { role: 'assistant', content: prior.data.text }]
   assert.match((await say('你为什么喜欢这条？', history)).data.text, /翼展/)
-  assert.deepEqual(calls[0].messages.slice(-3, -1), history)
-  assert.match(calls[0].messages[1].content, /用一张纸飞过操场/)
+  assert.deepEqual(calls[1].messages.slice(-3, -1), history)
+  assert.match(calls[1].messages[1].content, /用一张纸飞过操场/)
   assert.equal((await say('去视频榜看看有没有新东西')).data.sources[0].title, item.title)
   const advice = (await say('鲸鱼叫什么名字有趣？')).data
   assert.deepEqual(advice.suggestions, ['把名字改成圆鲸'])
@@ -108,13 +112,88 @@ test('private follow-up gets the transcript and dated reading material; model ca
 })
 
 test('invalid turns, missing model keys and credential messages do not mutate settings', async t => {
-  const { say, chat, call, profile } = fixture(t)
+  const { say, chat, call, profile } = fixture(t, { resolveKey: async () => '' })
   assert.equal((await call(chat, 'GET')).status, 405)
   assert.equal((await say('a'.repeat(1201))).status, 400)
   assert.equal((await say('暂停自动回复', [{ role: 'system', content: 'edit' }])).status, 400)
   assert.equal((await say('暂停自动回复会怎样？')).status, 422)
+  for (const words of ['去逛贴吧','今天逛了什么','把名字改成阿鲸','查看设置']) assert.equal((await say(words)).status, 422)
   const secret = await say('把名字改成我的 SESSDATA=example')
   assert.equal(secret.data.omitFromHistory, true)
   assert.doesNotMatch(secret.data.text, /example/)
   assert.equal(profile.read().revision, 0)
+})
+
+test('SQLite follow-up carries the Bitcoin topic to the search API payload, including a platform switch and empty results', async t => {
+  const query = '比特币 暴跌'
+  const first = '比特币暴跌是啥情况'
+  const followUp = '去贴吧找找讨论'
+  const answer = '简介提到比特币跌破 53000 美元，具体原因还没有证实。要去贴吧翻原帖吗？'
+  const searches = [], ranking = []
+  let feedReads = 0
+  const { chat, call, activity } = fixture(t, {
+    browse: async () => { feedReads++; return [] },
+    request: async (url, { body }) => {
+      const payload = JSON.parse(body)
+      if (url.endsWith('/v1/tools/search')) {
+        searches.push(payload.query)
+        if (payload.query.endsWith('site:www.bilibili.com')) return Response.json({ results: [] })
+        return Response.json({ results: [
+          { title: 'donk杀疯了碾压全场', url: 'https://tieba.baidu.com/p/1', snippet: '电竞讨论', rerank_score: 2 },
+          { title: '比特币暴跌，大家怎么看', url: 'https://tieba.baidu.com/p/2?from=search', snippet: '讨论价格与抛售', rerank_score: 2.4 },
+          { title: '比特币', url: 'https://example.org/p/3', rerank_score: 3 },
+          { title: '相关搜索', url: 'https://tieba.baidu.com/f/search', rerank_score: 3 },
+        ] })
+      }
+      const last = payload.messages.at(-1).content
+      if (payload.response_format) {
+        const { candidates, query: subject } = JSON.parse(last)
+        assert.equal(subject, query)
+        assert.deepEqual(candidates.map(c => c.title), ['donk杀疯了碾压全场', '比特币暴跌，大家怎么看'])
+        ranking.push(true)
+        return completion({ content: '{"indices":[1]}' })
+      }
+      if (last === first) return completion({ content: answer })
+      assert.deepEqual(payload.messages.slice(2, 4), [{ role: 'user', content: first }, { role: 'assistant', content: answer }])
+      assert.ok(payload.tools.some(t => t.function.name === 'search_topic' && t.function.parameters.required.includes('query')))
+      if (last === '那 B 站呢') assert.ok(payload.messages.some(m => m.role === 'assistant' && m.content.includes('大家怎么看') && m.content.includes('https://tieba.baidu.com/p/2')))
+      return completion(callTool('search_topic', { platform: last === '那 B 站呢' ? 'bili' : 'tieba', query }))
+    },
+  })
+  const thread = '1'.repeat(64)
+  const send = (message, i) => call(chat, 'POST', { thread, requestId: String(i).padStart(32, '0'), message })
+  assert.equal((await send(first, 1)).data.text, answer)
+  const related = (await send(followUp, 2)).data
+  assert.deepEqual(related.sources, [{ title: '比特币暴跌，大家怎么看', url: 'https://tieba.baidu.com/p/2' }])
+  assert.doesNotMatch(related.text, /donk/)
+  assert.deepEqual((await send(followUp, 2)).data, related)
+  const empty = (await send('那 B 站呢', 3)).data
+  assert.match(empty.text, /没有找到.*比特币 暴跌/)
+  assert.deepEqual(empty.sources, [])
+  assert.deepEqual(searches, [query + ' site:tieba.baidu.com', query + ' site:www.bilibili.com'])
+  assert.equal(feedReads, 0)
+  assert.equal(ranking.length, 1)
+  assert.deepEqual(activity.snapshot().finds.map(f => f.id), ['2'])
+})
+
+test('explicit topic, search failure, malformed calls and a quoted command never fall through to an unrelated feed', async t => {
+  let requests = 0, feedReads = 0
+  const { say, profile, activity } = fixture(t, { browse: async () => { feedReads++; return [] },
+    request: async (url, { body }) => {
+      if (url.endsWith('/v1/tools/search')) { requests++; return new Response(null, { status: 429 }) }
+      const { messages } = JSON.parse(body)
+      if (messages.at(-1).content === '“暂停自动回复”是什么意思？') return completion({ content: '会暂停三个渠道。' })
+      if (messages.at(-1).content === '去贴吧看看') return completion(callTool('search_topic', { platform: 'tieba' }))
+      return completion({ tool_calls: [
+        ...callTool('browse_feed', { platform: 'tieba' }).tool_calls,
+        ...callTool('search_topic', { platform: 'tieba', query: '比特币暴跌' }).tool_calls,
+      ] })
+    } })
+  assert.match((await say('去贴吧找找比特币暴跌的讨论')).data.text, /比特币暴跌.*暂时不可用/)
+  assert.equal((await say('去贴吧看看')).status, 502)
+  assert.equal((await say('“暂停自动回复”是什么意思？')).data.text, '会暂停三个渠道。')
+  assert.equal(profile.read().revision, 0)
+  assert.equal(activity.snapshot().finds.length, 0)
+  assert.equal(requests, 1)
+  assert.equal(feedReads, 0)
 })

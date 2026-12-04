@@ -8,6 +8,7 @@ import { profileStore } from '../lib/whale-profile.mjs'
 import { activityStore, activityRunner } from '../lib/social-activity.mjs'
 import { whaleChat } from '../lib/whale-chat.mjs'
 import { qqGroupChat } from '../lib/qq-group-chat.mjs'
+import { callTool, completion, fixtureReply } from './chat-model-fixture.mjs'
 import { qqGrant } from '../lib/qq-permissions.mjs'
 import { settingsHandler } from '../lib/whale-connections.mjs'
 
@@ -21,7 +22,7 @@ function fixture(t, options = {}) {
   const sent = [], prompts = [], feeds = []
   const deps = { profile, activity, now, resolveKey: async () => 'test', account: async () => ({ binding: 'test-bot' }),
     browse: async id => { feeds.push(id); return [item] },
-    request: async (_, init) => { prompts.push(JSON.parse(init.body)); return Response.json({ choices: [{ message: { content: '你好呀' } }] }) }, ...options }
+    request: async (_, init) => { const payload = JSON.parse(init.body); prompts.push(payload); return completion(fixtureReply(payload)) }, ...options }
   const adapter = { respond: qqGroupChat(deps), send: async (e, text, canSend) => { if (canSend()) sent.push({ e, text }) } }
   const runner = activityRunner({ profile, store: activity, browse: deps.browse, adapters: {}, now })
   const admin = whaleChat(deps)
@@ -82,7 +83,7 @@ test('only the owner can browse either platform or access this group’s diary',
   assert.match(sent.at(-1).text, /纸飞机/)
   assert.doesNotMatch(sent.at(-1).text, /DSH 私人记录|别群记录/)
   await say('leader', '一起聊聊')
-  assert.deepEqual(prompts.at(-1).tools.map(tool => tool.function.name), ['browse_feed'])
+  assert.deepEqual(prompts.at(-1).tools.map(tool => tool.function.name), ['search_topic', 'browse_feed', 'today_readings'])
   assert.doesNotMatch(JSON.stringify(prompts.at(-1)), /DSH 私人记录|别群记录|当前设置/)
 })
 
@@ -162,4 +163,29 @@ test('demoting an owner during a browse prevents recording and sending, even if 
   await assert.rejects(pending, /变更/)
   assert.equal(activity.groupFinds(actor).length, 0)
   assert.equal(sent.length, 0)
+})
+
+test('only the owner can search a topic; follow-ups use this member’s history and record only a selected video', async t => {
+  let searches = 0
+  const { actor, activity, grant, say, sent } = fixture(t, { request: async (url, init) => {
+    const payload = JSON.parse(init.body)
+    if (url.endsWith('/v1/tools/search')) {
+      searches++
+      assert.equal(payload.query, '比特币 暴跌 site:www.bilibili.com')
+      return Response.json({ results: [{ title: 'BTC 抛售分析', snippet: '视频讨论跌幅', url: 'https://www.bilibili.com/video/BV1234567890/', rerank_score: 2 }] })
+    }
+    if (payload.response_format) return completion({ content: '{"indices":[0]}' })
+    if (payload.messages.at(-1).content === '聊聊比特币暴跌') return completion({ content: '想去 B 站看看大家怎么说吗？' })
+    if (payload.tools) assert.equal(payload.messages.at(-2).content, '想去 B 站看看大家怎么说吗？')
+    return completion(callTool('search_topic', { platform: 'bili', query: '比特币 暴跌' }))
+  } })
+  await say('guest', '好，去找讨论')
+  assert.equal(searches, 0)
+  grant('leader', 'owner')
+  await say('leader', '聊聊比特币暴跌')
+  await say('leader', '好，去找讨论')
+  assert.equal(searches, 1)
+  assert.match(sent.at(-1).text, /bilibili.com\/video\/BV1234567890/)
+  assert.deepEqual(activity.groupFinds(actor).map(row => row.id), ['BV1234567890'])
+  assert.equal(activity.snapshot().finds.length, 0)
 })

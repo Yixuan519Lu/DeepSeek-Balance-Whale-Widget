@@ -8,6 +8,7 @@ import path from 'node:path'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chatHandler } from '../lib/whale-chat.mjs'
+import { completion, fixtureReply } from './chat-model-fixture.mjs'
 import { connections, settingsHandler } from '../lib/whale-connections.mjs'
 import { profileStore } from '../lib/whale-profile.mjs'
 import { activityStore } from '../lib/social-activity.mjs'
@@ -227,7 +228,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   const readBody = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks).toString() }
   const chat = chatHandler({ profile, activity, readBody, resolveKey: async () => 'fixture',
     browse: async () => [{ id: '42', title: '纸飞机', description: '测试摘录', url: 'https://tieba.baidu.com/' }],
-    request: async (_, { body }) => Response.json({ choices: [{ message: { content: JSON.parse(body).messages.some(m => m.role === 'assistant' && m.content.includes('纸飞机')) ? '接着聊纸飞机' : '上下文缺失' } }] }),
+    request: async (_, { body }) => completion(fixtureReply(JSON.parse(body))),
   })
   const settings = settingsHandler({ store: profile, activity, readBody, accounts: connections({ resolve: async () => null }, async () => '') })
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',

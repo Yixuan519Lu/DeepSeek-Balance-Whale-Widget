@@ -8,6 +8,7 @@ import { activityStore } from '../lib/social-activity.mjs'
 import { profileStore } from '../lib/whale-profile.mjs'
 import { feedReader } from '../lib/social.mjs'
 import { readingInterests } from '../lib/reading-interests.mjs'
+import { contextLimits, conversationMessages, estimateTokens } from '../lib/chat-context.mjs'
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-discovery-'))
@@ -32,7 +33,7 @@ test('private turns survive restart, page backwards, isolate browsers and dedupl
   await send(39)
   assert.equal(calls, 40)
   await send(41)
-  assert.equal(context.length, 12)
+  assert.equal(context.length, 64)
   assert.equal(context.at(-1).content, '答39')
   const page = await activity.privateTurn({ thread, action: 'history' }, turn)
   assert.equal(page.turns.length, 30)
@@ -49,6 +50,28 @@ test('private turns survive restart, page backwards, isolate browsers and dedupl
   await assert.rejects(send(42), { status: 409 })
   gate.resolve({ text: '完成' })
   await pending
+})
+
+test('model budgets keep the most recent complete turns before older pairs and reading extracts', () => {
+  for (const scope of ['private', 'qq']) {
+    const limits = contextLimits[scope]
+    const tools = [{ type: 'function', description: '搜'.repeat(1200) }]
+    const history = Array.from({ length: 40 }, (_, i) => [
+      { role: 'user', content: i + '问' + '鲸'.repeat(1100) }, { role: 'assistant', content: i + '答' + '鱼'.repeat(1800) },
+    ]).flat()
+    history.splice(-4, 0, { role: 'user', content: 'SESSDATA=private' }, { role: 'assistant', content: '凭据回复' })
+    const lastTwo = history.slice(-4)
+    const messages = conversationMessages({ scope, tools, system: 'sys', current: '去贴吧找找讨论', history, metadata: {},
+      materialName: '摘录', materials: Array.from({ length: 40 }, () => '材'.repeat(450)) })
+    assert.deepEqual(messages.slice(-5, -1), lastTwo)
+    assert.equal(messages.at(-1).content, '去贴吧找找讨论')
+    const pairs = messages.slice(2, -1)
+    assert.equal(pairs.length % 2, 0)
+    assert.ok(pairs.length < limits.turns * 2)
+    assert.doesNotMatch(JSON.stringify(messages), /private|凭据回复/)
+    assert.ok(estimateTokens([messages, tools]) + limits.output <= limits.window)
+    assert.ok(estimateTokens(JSON.parse(messages[1].content).摘录) <= limits.material)
+  }
 })
 
 test('older SQLite tables upgrade in place and keep more than forty readings and past signatures', t => {
