@@ -51,6 +51,10 @@
     linear-gradient(115deg, #114671, #17669a 65%, #218696);
 }
 .sw-header h2 { flex: 1; color: inherit; font: 700 19px/1.35 system-ui, sans-serif; margin: 0; }
+.sw-chat-identity { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.sw-chat-identity h2 { flex: none; max-width: 100%; overflow-wrap: anywhere; }
+.sw-signature { color: #d8edf8; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.sw-signature:empty { display: none; }
 .sw-mark { display: block; width: 42px; height: 42px; object-fit: contain; border-radius: 13px; background: #d6efff; }
 .sw-dialog .sw-header .sw-pet { flex: none; padding: 0; border: 0; border-radius: 13px; background: transparent; }
 :is(.sw-dialog,.whale-settings) button, .sw-actions a, .whale-settings section > a {
@@ -97,7 +101,7 @@
 .sw-card-body p { margin: 0 0 12px; white-space: pre-wrap; }
 .sw-card-body [role=status]:not(:empty) { padding: 10px 12px; border-radius: 3px 12px 12px; background: var(--sw-tint); }
 .sw-card-body p:empty { display: none; }
-.sw-actions, .sw-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.sw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .sw-actions { margin: 10px 0; }
 .sw-actions:last-child { margin-bottom: 0; }
 .sw-review { margin-top: 10px; }
@@ -107,16 +111,13 @@
 .sw-draft[open] > summary::before { transform: rotate(135deg); }
 .sw-draft textarea { display: block; margin-top: 8px; }
 .sw-review label { display: block; color: var(--sw-muted); font-size: 13px; }
-.sw-chat-log {
-  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 18px 20px;
-}
+.sw-chat-thread { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 20px; }
+.sw-chat-thread .sw-status { margin: 8px 4px 0; }
+.sw-chat-log { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .sw-dialog[data-whale-chat] { height: min(590px, 82dvh); }
 .sw-chat-log article {
   flex: none; max-width: 85%; min-width: 0; align-self: flex-start; overflow-wrap: anywhere;
 }
-.sw-chat-log .sw-speaker { display: block; margin: 0 0 3px 4px; font-size: 12px; font-weight: 600; color: var(--sw-muted); }
-.sw-speaker:empty { display: none; }
 .sw-bubble {
   padding: 9px 13px; border: 1px solid var(--sw-line);
   border-radius: 15px 15px 15px 4px; background: var(--sw-card); overflow-wrap: anywhere;
@@ -130,11 +131,8 @@
 .sw-chat-log a { display: block; margin-top: 6px; }
 .sw-chat-log button { margin: 6px 4px 0 0; }
 .sw-compose { flex: none; padding: 12px 18px 16px; border-top: 1px solid var(--sw-line); background: var(--sw-card); }
-.sw-quick { gap: 6px; margin-bottom: 10px; }
-.sw-quick button { border-radius: 18px; min-height: 30px; padding: 4px 10px; background: var(--sw-bg); }
 .sw-compose form { display: flex; align-items: flex-end; gap: 8px; }
 .sw-compose textarea { flex: 1; min-width: 0; max-height: 16dvh; resize: none; }
-.sw-compose .sw-status { margin: 6px 0 0; }
 .whale-settings { width: 100%; max-width: 720px; overflow-wrap: anywhere; }
 .whale-settings nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .whale-settings nav button { border-radius: 18px; }
@@ -148,5 +146,5 @@
 @media (max-width: 440px), (max-height: 480px) {
   .sw-dialog { width: calc(100vw - 18px); max-height: 90dvh; border-radius: 16px; }
   .sw-dialog .sw-header { padding: 11px 14px; }
-  .sw-scroll, .sw-chat-log, .sw-compose { padding: 10px 12px; }
+  .sw-scroll, .sw-chat-thread, .sw-compose { padding: 10px 12px; }
 }

@@ -39,8 +39,11 @@ async function exercise() {
   const chat = await wait('chat dialog', () => document.querySelector('dialog[data-whale-chat][open]'))
   await wait('packaged portrait', () => chat.querySelector('.sw-mark')?.naturalWidth === 256)
   const log = chat.querySelector('[role=log]')
-  const speakerIs = name => [...log.querySelectorAll('[data-speaker=whale]')].every(row => row.querySelector('.sw-speaker')?.textContent === name)
-  await wait('configured name on the greeting', () => speakerIs('潮汐'))
+  const speakerIs = name => chat.querySelector('header h2').textContent === name
+  await wait('configured identity in the header', () => speakerIs('潮汐') && chat.querySelector('.sw-signature').textContent === '纸飞机顺着海风飞。')
+  if (log.querySelector('.sw-speaker') || log.textContent.includes('潮汐')) throw Error('name repeated in greeting')
+  const compose = chat.querySelector('.sw-compose')
+  if (compose.querySelectorAll('button').length !== 1 || !button(compose, '发送')) throw Error('unexpected default input buttons')
   const pet = chat.querySelector('button[aria-label="摸摸鲸鱼"]')
   const mark = pet.querySelector('img')
   const body = document.querySelector('.dshwv-body')
@@ -55,10 +58,27 @@ async function exercise() {
     chat.querySelector('form').requestSubmit()
     await wait(message, () => log.childElementCount > count && log.lastChild.textContent.includes(expected))
   }
-  button(chat, '去逛贴吧').click()
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !reacts()) throw Error('quick question missing pet reaction')
-  await wait('feed reply', () => log.lastChild.textContent.includes('纸飞机'))
-  await send('今天逛了什么？', '今天的浏览记录有 1 条')
+  for (const [question, expected, width] of [['去逛贴吧', '纸飞机', ''], ['今天逛了什么？', '今天的浏览记录有 1 条', '310px']]) {
+    chat.style.width = width
+    const composerBounds = () => JSON.stringify(compose.getBoundingClientRect())
+    const before = composerBounds()
+    const turns = log.querySelectorAll('[data-speaker=user]').length
+    const input = compose.querySelector('textarea')
+    input.focus()
+    input.value = question
+    compose.querySelector('form').requestSubmit()
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !reacts()) throw Error('message missing pet reaction')
+    const status = chat.querySelector('.sw-chat-thread [role=status]')
+    if (status.textContent !== '正在回复…' || composerBounds() !== before) throw Error('pending status shifted the composer')
+    input.value = '重复发送'
+    compose.querySelector('form').requestSubmit()
+    input.value = ''
+    await wait(question, () => log.lastChild.textContent.includes(expected))
+    if (log.querySelectorAll('[data-speaker=user]').length !== turns + 1) throw Error('duplicate pending turn')
+    if (status.textContent || composerBounds() !== before || document.activeElement !== input) throw Error('composer changed on completion')
+    if (log.lastChild.textContent.includes('潮汐')) throw Error('reply repeats the nickname')
+  }
+  chat.style.width = ''
   if (button(chat, '关闭') || !chat.querySelector('article[data-speaker=user]')) throw Error('chat bubble layout')
   const mine = log.querySelector('[data-speaker=user]')
   const whale = log.querySelector('[data-speaker=whale]')
@@ -74,7 +94,7 @@ async function exercise() {
   await wait('reopened chat', () => chat.open)
   await send('再讲讲刚才那条', '接着聊纸飞机')
   await send('把名字改成阿鲸', '我叫阿鲸')
-  await wait('chat rename updates bubbles', () => speakerIs('阿鲸'))
+  await wait('chat rename updates heading', () => speakerIs('阿鲸'))
   button(chat, '在「人格与记忆」查看').click()
   const settings = await wait('persona settings', () =>
     [...document.querySelectorAll('dialog[data-whale-settings] input')].find(node => node.value === '阿鲸'))
@@ -83,7 +103,8 @@ async function exercise() {
   const panel = settings.closest('dialog')
   button(panel, '保存人设').click()
   await wait('saved from settings', () => panel.querySelector('[role=status]').textContent === '已保存')
-  await wait('settings rename updates bubbles', () => speakerIs('圆鲸'))
+  await wait('settings rename updates heading', () => speakerIs('圆鲸'))
+  if (chat.querySelector('.sw-signature').textContent !== '纸飞机顺着海风飞。') throw Error('renaming cleared signature')
   tap(panel, true)
   if (!chat.open) throw Error('nested panel dismissed chat')
   await send('查看设置', '我叫圆鲸')
@@ -149,6 +170,8 @@ async function exercise() {
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-chat-browser-'))
   const profile = profileStore(dir), activity = activityStore(dir)
+  activity.claimSignature('2026-12-04')
+  activity.saveSignature('2026-12-04', '纸飞机顺着海风飞。')
   profile.update({ action: 'persona', name: '潮汐', voice: '简短', revision: profile.read().revision })
   activity.registerQQ({ appId: '42', group: 'group1', member: 'member1', at: Date.now() }, '鲸友')
   const readBody = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks).toString() }

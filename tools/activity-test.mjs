@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import { activityStore, activityRunner } from '../lib/social-activity.mjs'
 import { profileStore } from '../lib/whale-profile.mjs'
+import { dailySignature } from '../lib/whale-signature.mjs'
 import { feedReader } from '../lib/social.mjs'
 import { biliAdapter, replyGenerator } from '../lib/social-messages.mjs'
 import { qqAdapter, qqCallback } from '../lib/qq-messages.mjs'
@@ -21,6 +22,53 @@ function fixture(t) {
   t.after(() => { store.close(); fs.rmSync(dir,{recursive:true,force:true}) })
   return {dir,profile,store,toggle}
 }
+
+test('daily signature uses persona and recent readings once per Beijing day across hosts and restarts', async t => {
+  const { profile, store, dir } = fixture(t)
+  const other = activityStore(dir)
+  let time = Date.now(), key = '', calls = 0, fail = false
+  profile.update({ action: 'persona', name: '阿鲸', voice: '简短俏皮', revision: 0 })
+  profile.update({ action: 'remember', platform: 'bili', rule: '喜欢用拟声词', source: '草稿' })
+  const item = { id: '42', title: '纸飞机', description: '沿着海风滑翔', author: '鲸友', url: 'https://example.com/' }
+  profile.recordRead('bili', item)
+  time = Date.now()
+  store.remember('bili', item, time)
+  store.remember('tieba', { ...item, title: '过期记录' }, time - 8 * 86400000)
+  const options = { profile, resolveKey: async () => key, now: () => time, request: async (_, { body }) => {
+    calls++
+    if (fail) return new Response('', { status: 502 })
+    const material = JSON.parse(JSON.parse(body).messages[1].content)
+    assert.equal(material.persona.voice, '简短俏皮')
+    assert.deepEqual(material.style, ['喜欢用拟声词'])
+    assert.deepEqual(material.reading, [{ title: '纸飞机', excerpt: '沿着海风滑翔' }])
+    return Response.json({ choices: [{ message: { content: '“纸飞机顺着海风飞。”' } }] })
+  } }
+  const refresh = dailySignature({ ...options, activity: store })
+  const otherHost = dailySignature({ ...options, activity: other })
+  try {
+    await refresh()
+    assert.equal(store.signature(), undefined)
+    key = 'fixture'
+    await Promise.all([refresh(), otherHost()])
+    assert.equal(calls, 1)
+    const saved = store.signature()
+    assert.equal(saved.text, '纸飞机顺着海风飞。')
+    other.close()
+    await otherHost()
+    assert.equal(calls, 1)
+    time = Date.parse(saved.day + 'T23:59:59.999+08:00')
+    await refresh()
+    assert.equal(calls, 1)
+    time++
+    fail = true
+    await assert.rejects(refresh(), /HTTP 502/)
+    await otherHost()
+    assert.equal(calls, 2)
+    assert.equal(store.signature().text, saved.text)
+    store.saveSignature(saved.day, '过时的回复')
+    assert.equal(store.signature().text, saved.text)
+  } finally { other.close() }
+})
 
 test('idle by default, roaming persists, ranks items and coalesces simultaneous requests', async t => {
   const {profile,store,toggle,dir} = fixture(t)

@@ -42,7 +42,7 @@ export function whaleDialog(kind, title) {
   mark.height = 42
   const react = () => mark.dispatchEvent(new Event('dsh-whale:pet', { bubbles: true }))
   pet.onclick = react
-  el(header, 'h2', title)
+  const heading = el(header, 'h2', title)
 
   // Native dialog backdrops target the dialog itself. Both ends of the
   // gesture must be outside so selecting text across the edge stays safe.
@@ -68,7 +68,7 @@ export function whaleDialog(kind, title) {
     if (!dialog.open) dialog.showModal()
     react()
   }
-  return { dialog, header, react, show }
+  return { dialog, header, heading, react, show }
 }
 
 // Check the host when visible. Returning from a background tab checks immediately.
