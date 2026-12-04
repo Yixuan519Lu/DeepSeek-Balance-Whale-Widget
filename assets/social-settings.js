@@ -8,7 +8,11 @@ export async function settingsRequest(url, body, signal) {
   if (body) Object.assign(options, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const res = await fetch(url, options)
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || (res.status === 403 ? '请从有管理权限的 DSH 入口打开' : '请求失败（' + res.status + '）'))
+  if (!res.ok) {
+    const error = new Error(data.error || (res.status === 403 ? '请从有管理权限的 DSH 入口打开' : '请求失败（' + res.status + '）'))
+    error.status = res.status
+    throw error
+  }
   return data
 }
 
@@ -19,6 +23,7 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
   let state
   let recordsView
   let settingsChanged = false
+  let syncIdentity
   let updateSwitches
   const verified = new Map()
   root.classList.add('whale-settings')
@@ -50,11 +55,14 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
   const call = (body) => settingsRequest(settingsUrl, body, lifetime.signal)
   document.addEventListener('dsh-whale:chat-settings-saved', async () => {
     settingsChanged = true
-    const update = updateSwitches
+    const update = updateSwitches || syncIdentity
     if (!update) return
     try {
       const { profile } = await call()
-      if (update !== updateSwitches || lifetime.signal.aborted || profile.revision < state.profile.revision) return
+      if (update !== (updateSwitches || syncIdentity) || lifetime.signal.aborted || profile.revision < state.profile.revision) return
+      // Only refresh the open identity form for chat edits. Concurrent edits to the
+      // persona document keep the old revision so its pending draft gets a conflict.
+      if (update === syncIdentity) return syncIdentity(profile)
       state.profile = profile
       update()
     } catch (err) { if (!lifetime.signal.aborted) status.textContent = err.message }
@@ -108,7 +116,7 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
     }
   }
   function personality() {
-    mountPersonality(page, { el, section, field, control, call, save, state, status,
+    syncIdentity = mountPersonality(page, { el, section, field, control, call, save, state, status,
       openJournal: () => { current = '观影手账'; render() },
       preview: async () => {
         status.textContent = '正在生成示例…'
@@ -316,6 +324,7 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
   function render() {
     recordsView = null
     updateSwitches = null
+    syncIdentity = null
     nav.replaceChildren()
     page.replaceChildren()
     for (const tab of Object.keys(tabs)) {

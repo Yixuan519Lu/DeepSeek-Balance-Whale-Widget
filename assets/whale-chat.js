@@ -11,6 +11,7 @@ function threadKey() {
   return key
 }
 let conversation
+document.addEventListener('dsh-whale:signature', event => conversation?.updateSignature(event.detail))
 document.addEventListener('dsh-whale:speaker', event => conversation?.updateName(event.detail))
 
 export function openChat() {
@@ -65,8 +66,17 @@ function createConversation() {
     heading.textContent = speaker.name
     if (typeof speaker.signature === 'string') signature.textContent = speaker.signature
   }
+  let identityRequest = 0
+  function updateSignature(text) {
+    identityRequest++
+    signature.textContent = text
+  }
   async function readIdentity() {
-    try { updateName(await settingsRequest('/dsh-whale/social-settings.json?view=speaker')) }
+    const request = ++identityRequest
+    try {
+      const speaker = await settingsRequest('/dsh-whale/social-settings.json?view=speaker')
+      if (request === identityRequest) updateName(speaker)
+    }
     catch { /* Keep the last displayed identity when the host is unavailable. */ }
   }
   function display(speaker, content) {
@@ -162,5 +172,5 @@ function createConversation() {
     watcher = new AbortController()
     watchSnapshots(readIdentity, watcher.signal)
   }
-  return { dialog, updateName, open }
+  return { dialog, updateName, updateSignature, open }
 }

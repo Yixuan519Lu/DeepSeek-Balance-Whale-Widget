@@ -28,10 +28,12 @@ test('legacy profiles inherit the shipped Markdown and retain edits across old c
   assert.equal(store.read().persona.markdown, template)
   assert.match(template, /## 称呼与语气[\s\S]+## 性格与日常[\s\S]+## 浏览与分享[\s\S]+## 工作原则/)
   const old = store.update({action:'persona',revision:0,name:'我的鲸鱼',voice:'保留原来的语气'})
+  old.signatureStyle = ''
   delete old.persona.markdown
   const db = new DatabaseSync(path.join(dir,'whale-social.sqlite'))
   try { db.prepare('UPDATE profile SET data=? WHERE id=1').run(JSON.stringify(old)) } finally { db.close() }
   assert.deepEqual(store.read().persona,{...old.persona,markdown:template})
+  assert.match(store.read().signatureStyle,/普通话/)
   const data = {action:'personaDocument',revision:old.revision,...old.persona,markdown:'# 自己的鲸鱼\n\n先观察星图。'}
   const edited = store.update(data)
   assert.throws(()=>store.update({...data, markdown:'过期'}, 'qq'),{status:403})

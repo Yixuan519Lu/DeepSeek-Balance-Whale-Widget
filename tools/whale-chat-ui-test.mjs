@@ -84,6 +84,7 @@ async function exercise() {
   const speakerIs = name => chat.querySelector('header h2').textContent === name
   if (sessionStorage.getItem('verify-reload')) {
     await wait('SQLite history restored after a real page reload', () => speakerIs('小蓝') && log.textContent.includes('我叫小蓝') && log.querySelector('a')?.textContent.includes('纸飞机'))
+    await wait('manual signature after reload',()=>chat.querySelector('.sw-signature').textContent==='本鲸也认得这颗星。')
     if (log.querySelectorAll('[data-speaker=user]').length < 8) throw Error('transcript truncated after reload')
     return
   }
@@ -163,6 +164,8 @@ async function exercise() {
   const personaText = await core(panel)
   if (!personaText.value.includes('## 工作原则')) throw Error('missing packaged Markdown')
   const picker=personaText.closest('section').querySelector('select')
+  picker.value='0'; picker.dispatchEvent(new Event('change'))
+  personaText.value+='讲到星图会眼睛发亮。'; personaText.dispatchEvent(new Event('input'))
   picker.value='3'; picker.dispatchEvent(new Event('change'))
   personaText.value+='先核对版本。'; personaText.dispatchEvent(new Event('input'))
   picker.value='all'; picker.dispatchEvent(new Event('change'))
@@ -179,6 +182,10 @@ async function exercise() {
   if (stored.profile.persona.markdown.includes('最近常留意') || personaText.value.includes('只供自己看')) throw Error('unreviewed or private material in persona')
   button(panel, '保存人设').click()
   await wait('saved from settings', () => panel.querySelector('[role=status]').textContent === '已保存')
+  button(panel,'身份资料').click()
+  await wait('identity reflects saved core',()=>panel.querySelector('.sw-persona-excerpt')?.textContent.includes('讲到星图会眼睛发亮。'))
+  button(panel,'编辑这段人设').click()
+  await wait('identity links to the right section',()=>picker.value==='0' && personaText.value.includes('讲到星图会眼睛发亮。'))
   await wait('settings rename updates heading', () => speakerIs('圆鲸'))
   if (chat.querySelector('.sw-signature').textContent !== '纸飞机顺着海风飞。') throw Error('renaming cleared signature')
   tap(panel, true)
@@ -263,16 +270,23 @@ async function exercise() {
   if (savedPersona.value.includes('最近常留意') || !savedPersona.value.includes('## 称呼与语气')) throw Error('template restore did not populate editor')
   button(fromSettings,'每日签名').click()
   const preference=await wait('signature preferences',()=>[...fromSettings.querySelectorAll('label')].find(n=>n.textContent.includes('签名的补充偏好'))?.querySelector('textarea'))
+  if (!preference.value.includes('好奇')) throw Error('missing signature preference')
+  const signatureInput=preference.closest('section').querySelector('input')
+  signatureInput.value='本鲸也认得这颗星。'
+  button(fromSettings,'保存当前签名').click()
+  await wait('manual signature applied to the chat',()=>chat.querySelector('.sw-signature').textContent===signatureInput.value)
   preference.value='简短含蓄'
   button(fromSettings,'保存签名偏好').click()
   await wait('signature saved',()=>fromSettings.querySelector('[role=status]').textContent==='已保存')
   button(fromSettings,'阅读足迹').click()
-  const preview=await wait('cleanup form',()=>button(fromSettings,'预览记录'))
-  const group=preview.closest('section')
-  group.querySelector('select').value='video'
-  group.querySelector('input[type=text]').value='观星'
-  preview.click()
-  const box=await wait('filtered history',()=>group.querySelector('input[type=checkbox]'))
+  const date=await wait('daily cleanup',()=>[...fromSettings.querySelectorAll('label')].find(n=>n.textContent==='日期（北京时间）')?.querySelector('input'))
+  const group=date.closest('section')
+  if (group.querySelector('select') || button(group,'预览记录')) throw Error('unnecessary filters')
+  await wait('today automatically loaded',()=>group.textContent.includes('星空'))
+  date.value='2020-01-01'
+  date.dispatchEvent(new Event('change'))
+  const box=await wait('day changed',()=>group.querySelectorAll('input[type=checkbox]').length===2 && group.querySelector('input[type=checkbox]'))
+  if (group.textContent.includes('星空')) throw Error('previous day leaked')
   box.click()
   button(group,'删除选中的记录').click()
   await wait('selected reading deleted',()=>fromSettings.querySelector('[role=status]').textContent==='已删除 1 条记录。')
@@ -285,8 +299,9 @@ async function exercise() {
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-chat-browser-'))
   const profile = profileStore(dir), activity = activityStore(dir)
-  activity.claimSignature('2026-12-04')
-  activity.saveSignature('2026-12-04', '纸飞机顺着海风飞。')
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
+  activity.claimSignature(today)
+  activity.saveSignature(today, '纸飞机顺着海风飞。')
   profile.update({ action: 'persona', name: '潮汐', voice: '简短', revision: profile.read().revision })
   profile.update({ action:'remember', platform:'bili', rule:'先写看到的细节', source:'改稿' })
   for (const bvid of ['BV1234567891','BV1234567892']) {

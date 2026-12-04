@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
 import { readingCleanup } from '../lib/reading-cleanup.mjs'
 import { profileStore } from '../lib/whale-profile.mjs'
 import { activityStore } from '../lib/social-activity.mjs'
@@ -13,7 +14,7 @@ function fixture(t) {
   const activity = activityStore(dir)
   t.after(() => { activity.close(); fs.rmSync(dir, {recursive:true, force:true}) })
   const clean = readingCleanup(dir)
-  return { profile:profileStore(dir), activity,
+  return { dir, profile:profileStore(dir), activity,
     preview: filters => clean({action:'previewReadCleanup', ...filters}),
     remove: (filters,selected) => clean({action:'deleteReadCleanup', ...filters, selected}),
   }
@@ -83,6 +84,40 @@ test('clearing a journal entry invalidates derived memory and queued delivery wh
   assert.equal(profile.recent().length,1)
   watch('开发样片','工艺',start+3000)
   assert.deepEqual(life.book(day).shares.map(s=>s.bvid),['正式样片'])
+})
+
+test('one Beijing day merges sources and deletes just the checked item across both databases', t => {
+  const {dir,profile,activity,preview,remove} = fixture(t)
+  assert.deepEqual(preview({day}),{rows:[],hasMore:false})
+  const scope = {appId:'42',group:'group1'}
+  activity.rememberGroup(scope,'bili',item,start)
+  activity.rememberGroup({...scope,group:'other'},'bili',item,start-1)
+  activity.remember('bili',item,start+1)
+  activity.remember('tieba',item,start+2)
+  activity.life.save({bvid:item.id,title:item.title},day,start+3)
+  profile.recordRead('bili',item)
+  const db = new DatabaseSync(path.join(dir,'whale-social.sqlite'))
+  try { db.prepare('UPDATE reading SET at=?').run(start+4) } finally { db.close() }
+  let rows = preview({day}).rows
+  assert.equal(rows.length,2)
+  activity.remember('bili',{...item,title:'刚更新'},start+5)
+  assert.throws(()=>remove({day},rows.map(r=>r.key)),{status:409})
+  assert.equal(profile.recent().length,1)
+  rows = preview({day}).rows
+  const activityDb = new DatabaseSync(path.join(dir,'whale-activity.sqlite'))
+  try {
+    activityDb.exec("CREATE TRIGGER fail_group_delete BEFORE DELETE ON qq_reads BEGIN SELECT RAISE(ABORT,'test failure'); END")
+    assert.throws(()=>remove({day},[rows.find(r=>r.platform==='bili').key]),/test failure/)
+    assert.equal(profile.recent().length,1)
+    assert.equal(activity.recentFinds('bili').length,1)
+    activityDb.exec('DROP TRIGGER fail_group_delete')
+  } finally { activityDb.close() }
+  assert.deepEqual(remove({day},[rows.find(r=>r.platform==='bili').key]),{deleted:1,removedVideo:true})
+  assert.equal(profile.recent().length,0)
+  assert.equal(activity.life.report(item.id),undefined)
+  assert.equal(activity.groupFinds(scope).length,0)
+  assert.equal(activity.groupFinds({...scope,group:'other'}).length,1)
+  assert.deepEqual(preview({day}).rows.map(r=>r.platform),['tieba'])
 })
 
 test('Markdown sections respect fenced examples and preserve custom headings', () => {

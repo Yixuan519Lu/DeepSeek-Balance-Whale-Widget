@@ -25,11 +25,14 @@ export function mountPersonality(page, {el, section, field, control, call, save,
   menu.className = 'sw-persona-nav'
   menu.setAttribute('aria-label', '人格与记忆模块')
   const modules = new Map()
+  let refreshIdentity = () => {}
+  let identityConflict = () => false
   function show(title) {
     for (const [name, item] of modules) {
       item.panel.hidden = name !== title
       item.button.setAttribute('aria-pressed', String(name === title))
     }
+    if (title === '身份资料') refreshIdentity()
     const item = modules.get(title)
     if (!item.loaded) {
       item.loaded = true
@@ -57,7 +60,44 @@ export function mountPersonality(page, {el, section, field, control, call, save,
     const group = section('公开身份',panel)
     const name = field(group,'名字',persona.name,32)
     const voice = field(group,'补充语气和表达习惯',persona.voice,500,'textarea')
-    control(group,'保存身份资料',()=>save({action:'persona',name:name.value,voice:voice.value}))
+    voice.placeholder = '可选，例如：回答技术问题时更简短'
+    const heading = el(group,'strong')
+    const excerpt = el(group,'p')
+    excerpt.className = 'sw-persona-excerpt'
+    function publicStyle() {
+      const markdown = state.profile.persona.markdown || ''
+      const sections = soulSections(markdown)
+      const part = sections.find(s => s.title === '称呼与语气') || sections[0]
+      heading.textContent = part ? '核心人设 · '+part.title : '核心人设'
+      excerpt.textContent = part ? markdown.slice(part.start,part.end).trim() : markdown
+      return part ? sections.indexOf(part) : 'all'
+    }
+    let baseline = state.profile.persona
+    identityConflict = next =>
+      (name.value !== baseline.name && next.name !== baseline.name) ||
+      (voice.value !== baseline.voice && next.voice !== baseline.voice)
+    refreshIdentity = () => {
+      const latest = state.profile.persona
+      if (name.value === baseline.name) name.value = latest.name
+      if (voice.value === baseline.voice) voice.value = latest.voice
+      baseline = latest
+      publicStyle()
+    }
+    refreshIdentity()
+    control(group,'保存身份资料',async()=>{
+      await save({action:'persona',name:name.value,voice:voice.value})
+      name.value = state.profile.persona.name
+      voice.value = state.profile.persona.voice
+      refreshIdentity()
+    })
+    if (state.personaEditor) control(group,'编辑这段人设',async()=>{
+      const index = publicStyle()
+      show('核心人设')
+      await Promise.resolve()
+      // A previously edited full document may have renamed or removed the section.
+      const parts = soulSections(source)
+      editSource(source,parts[index] ? index : 'all')
+    })
     control(group,'试一句已保存的人设',preview)
   })
   if (state.personaEditor) module('核心人设', panel => {
@@ -147,9 +187,10 @@ export function mountPersonality(page, {el, section, field, control, call, save,
   })
   module('阅读足迹',panel=>{
     const cleanPanel = state.personaEditor && section('清理浏览记录',panel)
-    const group=section('最近读过的简介',panel)
-    control(group,'打开观影手账',openJournal)
+    const group = el(panel,'details')
+    el(group,'summary','最近读过的简介')
     const list=el(group,'ol')
+    control(panel,'打开观影手账',openJournal)
     function renderRecent(rows) {
       list.replaceChildren()
       for (const entry of rows) {
@@ -165,9 +206,9 @@ export function mountPersonality(page, {el, section, field, control, call, save,
       }
     }
     renderRecent(state.recent)
-    if (cleanPanel) mountReadingCleanup(cleanPanel, { el, field, control, call, status,
-      refresh: async scope => {
-        if (scope === 'video') {
+    if (cleanPanel) return mountReadingCleanup(cleanPanel, { el, field, control, call, status,
+      refresh: async removedVideo => {
+        if (removedVideo) {
           const memory = modules.get('长期心得')
           memory.loaded = false
           memory.panel.replaceChildren()
@@ -182,68 +223,96 @@ export function mountPersonality(page, {el, section, field, control, call, save,
   })
   if (state.personaEditor) module('每日签名',async panel=>{
     const group=section('每日签名',panel)
-    const {history,current}=await call({action:'signatureHistory'})
-    el(group,'p',current || history[0]?.text || '还没有生成签名。')
-    const voice=field(group,'签名的补充偏好',state.profile.signatureStyle || '',240,'textarea')
-    el(group,'small','按北京时间每天最多生成一次。核心人设和这里保存的偏好会用于下一次生成。')
-    control(group,'保存签名偏好',()=>save({action:'signatureStyle',value:voice.value}))
-    if (history.length>1) {
-      const older=el(group,'details')
-      el(older,'summary','以往的签名')
-      for (const row of history.slice(1)) el(older,'p',row.day+' · '+row.text)
+    let {history,current} = await call({action:'signatureHistory'})
+    const signature = field(group,'当前签名',current,48)
+    const earlier = el(group,'details')
+    function renderHistory(rows) {
+      earlier.replaceChildren()
+      const past = rows[0]?.text === current ? rows.slice(1) : rows
+      earlier.hidden = !past.length
+      el(earlier,'summary','以往的签名')
+      for (const row of past) el(earlier,'p',row.day+' · '+row.text)
     }
+    renderHistory(history)
+    el(group,'small','最多 24 个字。手动保存立即显示，次日起按偏好自动更新。')
+    control(group,'保存当前签名',async()=>{
+      let result
+      try {
+        result = await call({action:'editSignature',value:signature.value,expected:current})
+      } catch (err) {
+        if (err.status !== 409) throw err
+        const latest = await call({action:'signatureHistory'})
+        current = latest.current
+        renderHistory(latest.history)
+        status.textContent = '签名已更新为「'+current+'」。如要采用输入框里的文字，请再次保存。'
+        return
+      }
+      signature.value = current = result.current
+      renderHistory(result.history)
+      document.dispatchEvent(new CustomEvent('dsh-whale:signature',{detail:current}))
+      status.textContent = '已保存当前签名'
+    })
+    const voice = field(group,'签名的补充偏好',state.profile.signatureStyle,240,'textarea')
+    control(group,'保存签名偏好',async()=>{
+      await save({action:'signatureStyle',value:voice.value})
+      voice.value = state.profile.signatureStyle
+    })
   })
   show('身份资料')
+  return profile => {
+    if (state.profile.persona.markdown !== profile.persona.markdown || identityConflict(profile.persona)) {
+      status.textContent = '人设已从其他位置更新。请重新打开设置，核对后再保存。'
+      return
+    }
+    state.profile = profile
+    refreshIdentity()
+  }
 }
 
 function mountReadingCleanup(group, {el, field, control, call, status, refresh}) {
-  function select(label, options) {
-    const node = el(el(group,'label',label),'select')
-    for (const [value,caption] of options) el(node,'option',caption).value=value
-    return node
-  }
-  const scope = select('记录类型', [['manual','手动阅读'],['background','后台与私聊浏览'],['group','QQ 群浏览'],['video','观影手账']])
-  const platform = select('平台', [['all','全部平台'],['bili','B 站'],['tieba','贴吧']])
-  const from = field(group,'开始日期（北京时间）','',10,'date')
-  const to = field(group,'结束日期（含当天）','',10,'date')
-  const keyword = field(group,'标题包含','',120)
-  el(group,'small','清理手账会一并移除本地分享卡片，并清除引用该视频的长期心得。已发出的消息仍在对应平台。')
-  let version = 0
-  control(group,'预览记录',()=>preview(0))
+  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
+  const day = field(group,'日期（北京时间）',today,10,'date')
   const results = el(group,'div')
-  scope.addEventListener('change', () => {
-    if (scope.value === 'video') platform.value = 'bili'
-    platform.disabled = scope.value === 'video'
-  })
-  const filters = () => ({scope:scope.value,platform:platform.value,dayFrom:from.value,dayTo:to.value,keyword:keyword.value})
-  for (const node of [scope,platform,from,to,keyword]) {
-    node.addEventListener('input',()=>{version++; results.replaceChildren()})
-  }
-  async function preview(page) {
+  el(group,'small','删除观影条目也会清理关联的本地分享和心得。')
+  const time = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false})
+  let version = 0
+  day.onchange = () => loadDay(0).catch(err => { status.textContent = err.message })
+  async function loadDay(page) {
     const ticket = ++version
-    const query = {...filters(),page}
+    const query = {day:day.value,page}
     results.replaceChildren()
+    if (!query.day) return
     const data = await call({action:'previewReadCleanup',...query})
     if (ticket !== version || !results.isConnected) return
     const chosen = new Set()
-    if (page) control(results,'上一页',()=>preview(page-1))
-    if (data.hasMore) control(results,'下一页',()=>preview(page+1))
-    el(results,'p',data.rows.length ? '第 '+(page+1)+' 页，勾选要删除的记录。' : '没有符合条件的记录。')
+    if (!data.rows.length) el(results,'p','这一天没有浏览记录。')
     for (const row of data.rows) {
-      const label=el(results,'label')
-      label.className='sw-reading-choice'
-      const box=el(label,'input')
-      box.type='checkbox'
-      const time=new Date(row.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})
-      el(label,'span',time+' · '+(row.platform==='bili'?'B 站':'贴吧')+' · '+row.title)
-      box.onchange=()=>{if (box.checked) chosen.add(row.key); else chosen.delete(row.key)}
+      const label = el(results,'label')
+      label.className = 'sw-reading-choice'
+      const box = el(label,'input')
+      box.type = 'checkbox'
+      el(label,'span',time.format(row.at)+' · '+(row.platform==='bili'?'B 站':'贴吧')+' · '+row.title)
+      box.onchange = () => {
+        if (box.checked) chosen.add(row.key)
+        else chosen.delete(row.key)
+        remove.disabled = !chosen.size
+      }
     }
-    if (data.rows.length) control(results,'删除选中的记录',async()=>{
-      if (!chosen.size) throw Error('请先勾选要删除的记录。')
-      const result=await call({action:'deleteReadCleanup',...query,selected:[...chosen]})
-      if (ticket === version) await preview(0)
-      await refresh(query.scope)
-      status.textContent='已删除 '+result.deleted+' 条记录。'
+    const remove = data.rows.length && control(results,'删除选中的记录',async()=>{
+      day.disabled = true
+      try {
+        const result = await call({action:'deleteReadCleanup',...query,selected:[...chosen]})
+        await loadDay(0)
+        await refresh(result.removedVideo)
+        status.textContent = '已删除 '+result.deleted+' 条记录。'
+      } catch (err) {
+        if (err.status === 409) await loadDay(0)
+        throw err
+      } finally { day.disabled = false }
     })
+    if (remove) remove.disabled = true
+    if (page) control(results,'上一页',()=>loadDay(page-1))
+    if (data.hasMore) control(results,'下一页',()=>loadDay(page+1))
   }
+  return loadDay(0)
 }

@@ -74,6 +74,22 @@ test('daily signature uses persona and recent readings once per Beijing day acro
   } finally { other.close() }
 })
 
+test('manual signatures survive late model replies, stale edits and restarts until the next Beijing day', t => {
+  const {store} = fixture(t)
+  const day = '2026-12-04'
+  assert.ok(store.claimSignature(day))
+  assert.ok(store.saveSignature(day,'本鲸想看星星。',''))
+  assert.equal(store.saveSignature(day,'迟到的自动签名'),false)
+  assert.equal(store.saveSignature(day,'旧页面提交',''),false)
+  store.close()
+  assert.equal(store.claimSignature(day),false)
+  assert.ok(store.saveSignature(day,'本鲸认得那颗星。','本鲸想看星星。'))
+  assert.equal(store.signatureHistory().length,1)
+  assert.ok(store.claimSignature('2026-12-05'))
+  assert.ok(store.saveSignature('2026-12-05','今天海风正好。'))
+  assert.deepEqual(store.signatureHistory().map(row=>row.text),['今天海风正好。','本鲸认得那颗星。'])
+})
+
 test('idle by default, roaming persists, ranks items and coalesces simultaneous requests', async t => {
   const {profile,store,toggle,dir} = fixture(t)
   let calls = 0
