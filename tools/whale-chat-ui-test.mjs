@@ -184,6 +184,10 @@ async function exercise() {
     if (button(feed, '关闭') || button(feed, '刷新列表')) throw Error('unexpected feed controls')
     const card = feed.querySelector('details')
     card.open = true
+    if (entry === '刷 B 站') {
+      button(card, '陪鲸鱼看视频').click()
+      await wait('video reading from the Bilibili card', () => card.textContent.includes('已保存到观影手账'))
+    }
     card.querySelector('.sw-draft > summary').click()
     const draft = card.querySelector('textarea')
     draft.value = '我的草稿'
@@ -200,8 +204,19 @@ async function exercise() {
   menu.click()
   button(document.querySelector('.dshwv-menu-open'), '小鲸鱼设置').click()
   const fromSettings = await wait('open settings directly', () => document.querySelector('dialog[data-whale-settings][open]'))
-  const backgroundTab = await wait('settings loaded', () => button(fromSettings, '后台与聊天'))
-  backgroundTab.click()
+  const journal = await wait('settings loaded', () => button(fromSettings, '观影手账'))
+  journal.click()
+  await wait('video notes in journal', () => fromSettings.textContent.includes('看到了星图'))
+  const ownerInput = () => [...fromSettings.querySelectorAll('label')].find(node=>node.textContent.includes('主人 B 站 UID')).querySelector('input')
+  if (fromSettings.querySelector('select').value !== 'dm') throw Error('unexpected default sharing channel')
+  ownerInput().value = '456'
+  fromSettings.querySelector('select').value = 'at'
+  button(fromSettings, '保存作息与分享').click()
+  await wait('routine saved', () => fromSettings.querySelector('[role=status]').textContent === '已保存')
+  button(fromSettings, '后台与聊天').click()
+  button(fromSettings, '观影手账').click()
+  if (ownerInput().value !== '456' || fromSettings.querySelector('select').value !== 'at') throw Error('sharing mode was lost')
+  button(fromSettings, '后台与聊天').click()
   button(fromSettings, '和鲸鱼聊天').click()
   await wait('same conversation from settings', () => chat.open && speakerIs('圆鲸') && log.textContent.includes('纸飞机'))
   await send('开启后台浏览', '已开启')
@@ -230,7 +245,17 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
     browse: async () => [{ id: '42', title: '纸飞机', description: '测试摘录', url: 'https://tieba.baidu.com/' }],
     request: async (_, { body }) => completion(fixtureReply(JSON.parse(body))),
   })
-  const settings = settingsHandler({ store: profile, activity, readBody, accounts: connections({ resolve: async () => null }, async () => '') })
+  const life = {
+    book: day => ({...activity.life.book(day),agenda:[]}),
+    watch: async bvid => {
+      assert.equal(bvid,'BV1234567890')
+      const report={bvid,title:'星空',url:'https://www.bilibili.com/video/'+bvid+'/',summary:'介绍星图',diary:'看到了星图',reflection:'想多认识几颗星',
+        marks:[],coverage:{字幕:1},missing:[]}
+      activity.life.save(report,new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date()),Date.now())
+      return report
+    },
+  }
+  const settings = settingsHandler({ store: profile, activity, life, readBody, accounts: connections({ resolve: async () => null }, async () => '') })
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
     '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/social-browser.js': 'social-browser.js' }
   const result = Promise.withResolvers()
@@ -244,7 +269,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
     }
     if (url === '/dsh-whale/social.json') {
       res.setHeader('Content-Type', 'application/json')
-      return res.end(JSON.stringify({ items: [{ id: '42', title: req.url.includes('snapshot=1') ? '新条目' : '原条目', description: '简介', url: 'https://example.com/' }] }))
+      return res.end(JSON.stringify({ items: [{ id: req.url.includes('platform=bili') ? 'BV1234567890' : '42', title: req.url.includes('snapshot=1') ? '新条目' : '原条目', description: '简介', url: 'https://example.com/' }] }))
     }
     if (Object.hasOwn(files, url)) {
       res.setHeader('Content-Type', url.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8')

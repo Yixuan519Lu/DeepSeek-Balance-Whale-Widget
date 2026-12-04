@@ -11,7 +11,7 @@ export async function settingsRequest(url, body, signal) {
   return data
 }
 
-export function mountSettings(root, initialTab = '账号与连接') {
+export function mountSettings(root, initialTab = '账号与连接', journalDay) {
   loadWhaleTheme()
   const lifetime = new AbortController()
   let current = initialTab
@@ -166,7 +166,7 @@ export function mountSettings(root, initialTab = '账号与连接') {
       openChat()
     }).className = 'sw-open-chat'
     const group = section('后台任务')
-    el(group,'small','每 30 分钟按兴趣浏览贴吧帖子和 B 站视频。自动回复会把对方的消息交给 DeepSeek，并以绑定账号公开发送。')
+    el(group,'small','每 30 分钟逛贴吧。B 站按「观影手账」里的作息醒来选片。自动回复通过绑定账号发送。')
     const labels = { roam:'自动逛贴吧和 B 站', tieba:'贴吧收到回复或 @ 时接话', bili:'B 站视频评论收到回复或 @ 时接话', qq:'QQ群友 @ 机器人时接话' }
     const switches = new Map()
     for (const channel of Object.keys(labels)) {
@@ -260,7 +260,85 @@ export function mountSettings(root, initialTab = '账号与连接') {
       }
     }
   }
+  async function whaleJournal() {
+    const editor=section('鲸鱼的作息')
+    const routine=state.profile.routine
+    const windows=field(editor,'活动时段（北京时间）',routine.windows,64)
+    el(editor,'small','每段在开始与结束之间挑一个时刻醒来。可填写 1 至 3 段，用逗号分开。')
+    function check(label,checked) {
+      const line=el(editor,'label',label)
+      const input=el(line,'input')
+      input.type='checkbox'; input.checked=checked
+      return input
+    }
+    const roam=control(editor,state.profile.activity.roam?'暂停后台浏览':'开启后台浏览',async()=>{
+      await save({action:'activity',channel:'roam',enabled:!state.profile.activity.roam})
+      roam.textContent=state.profile.activity.roam?'暂停后台浏览':'开启后台浏览'
+    })
+    const vision=check('读取视频画面快照',routine.vision)
+    const sharing=check('值得推荐时主动分享',routine.share)
+    const owner=field(editor,'主人 B 站 UID',routine.owner,19)
+    const mode=el(el(editor,'label','B 站分享方式'),'select')
+    el(mode,'option','私信主人').value='dm'
+    el(mode,'option','在视频评论区 @ 主人').value='at'
+    mode.value=routine.channel
+    el(editor,'small','留空 UID 时只收入 DSH 挂件。B 站投递使用已绑定账号和 bili_jct，每天最多两条。')
+    control(editor,'保存作息与分享',async()=>{
+      await save({action:'routine',windows:windows.value,vision:vision.checked,share:sharing.checked,owner:owner.value.trim(),channel:mode.value})
+      await loadDay()
+    })
+    const journal=section('观影手账')
+    const date=field(journal,'查看日期',journalDay || new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date()),10,'date')
+    const body=el(journal,'div')
+    function link(root,title,url) {
+      const a=el(root,'a',title); a.href=url; a.target='_blank'; a.rel='noopener noreferrer'
+    }
+    async function loadDay() {
+      const day=date.value
+      if (!day) return
+      const data=await call({action:'lifeBook',day})
+      if (!body.isConnected || day!==date.value) return
+      body.replaceChildren()
+      const fmt=t=>new Date(t).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit'})
+      if (data.agenda.length) el(body,'p','计划醒来 · '+data.agenda.map(s=>fmt(s.wake)).join('、'))
+      for (const slot of data.rounds) el(body,'small',fmt(slot.at)+' · '+slot.status)
+      if (!data.entries.length) el(body,'p','这一天还没有观影记录。')
+      for (const r of data.entries) {
+        const detail=el(body,'details')
+        el(detail,'summary',r.title)
+        el(detail,'p',r.diary)
+        el(detail,'strong','自留手记'); el(detail,'p',r.reflection)
+        el(detail,'small',Object.entries(r.coverage).map(([k,n])=>k+' '+n).join(' · '))
+        for (const m of r.marks) {
+          const stamp=m.at==null?'':' '+Math.floor(m.at/60)+':'+String(m.at%60).padStart(2,'0')
+          el(detail,'p',m.kind+stamp+' · '+m.note)
+        }
+        if (r.missing.length) el(detail,'small','未取得 · '+r.missing.join('、'))
+        link(detail,'查看视频 ↗',r.url)
+      }
+      el(body,'h4','分享收件箱')
+      if (!data.shares.length) el(body,'small','这一天没有主动分享。')
+      for (const s of data.shares) {
+        const row=el(body,'p')
+        link(row,s.title,'https://www.bilibili.com/video/'+s.bvid+'/')
+        el(row,'span',' · '+(s.channel==='at'?'评论区 @':'私信')+' · '+s.status)
+        el(body,'p',s.reason)
+        if (s.receipt) el(body,'small','平台回执 '+s.receipt)
+      }
+      el(body,'h4','长期观影心得')
+      if (!data.memories.length) el(body,'small','在至少两条视频里反复遇到的主题，会在这里留下心得。')
+      for (const m of data.memories) {
+        const row=el(body,'div'); el(row,'strong',m.topic); el(row,'p',m.thought)
+        el(row,'small','累计 '+m.count+' 条来源')
+        for (const source of m.sources) link(el(row,'p'),source.title,'https://www.bilibili.com/video/'+source.bvid+'/')
+        control(row,'忘记这条心得',async()=>{await call({action:'forgetVideoMemory',topic:m.topic});await loadDay()})
+      }
+    }
+    date.onchange=()=>loadDay().catch(err=>{status.textContent=err.message})
+    await loadDay()
+  }
   const tabs = { '账号与连接': accounts, '人格与记忆': personality, '浏览与发言': browsing, '后台与聊天': background,
+    '观影手账': () => whaleJournal().catch(err=>{if (!lifetime.signal.aborted && current==='观影手账') status.textContent=err.message}),
     'QQ 群权限': () => qqPermissions().catch(err => { if (!lifetime.signal.aborted && current === 'QQ 群权限') status.textContent = err.message }) }
   function render() {
     recordsView = null
@@ -303,18 +381,20 @@ export function mountSettings(root, initialTab = '账号与连接') {
   return () => { lifetime.abort(); root.replaceChildren() }
 }
 
-export function openSettings(initialTab) {
+export function openSettings(initialTab,journalDay) {
   const existing = document.querySelector('dialog[data-whale-settings]')
   if (existing?.open) {
     const tab = [...existing.querySelectorAll('nav button')].find(btn => btn.textContent === initialTab)
     if (tab && tab.getAttribute('aria-pressed') !== 'true') tab.click()
+    const date=journalDay && existing.querySelector('input[type=date]')
+    if (date) {date.value=journalDay;date.dispatchEvent(new Event('change'))}
     existing.focus()
     return
   }
   const { dialog, show } = whaleDialog('whaleSettings', '小鲸鱼设置')
   const scroll = el(dialog, 'div')
   scroll.className = 'sw-scroll'
-  const dispose = mountSettings(scroll, initialTab)
+  const dispose = mountSettings(scroll, initialTab,journalDay)
   dialog.addEventListener('close', () => { dispose(); dialog.remove() }, { once: true })
   show()
 }

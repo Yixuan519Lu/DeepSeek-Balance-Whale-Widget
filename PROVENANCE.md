@@ -15,6 +15,8 @@
 
 ## 二、逐项来源
 
+B 站自主观影的作息、日记、长期记忆与分享流程参考了 [Alterssss/dsh-bili-whale](https://github.com/Alterssss/dsh-bili-whale)。`lib/bili-video.mjs` 中的 WBI 签名和投递参数参考该项目的 [评论](https://github.com/Alterssss/dsh-bili-whale/blob/main/tools/commands/comment.mjs)与[私信](https://github.com/Alterssss/dsh-bili-whale/blob/main/tools/commands/dm.mjs)实现。相关部分的 [MIT 声明](https://github.com/Alterssss/dsh-bili-whale/blob/main/LICENSE)已随本项目 LICENSE 分发。
+
 | 文件 | 来源 / 说明 |
 |---|---|
 | `DSniang1.png`（鲸鱼本体，气泡由代码绘制） | **AI 工具生成**的图像，经人工挑选与裁切。生成工具与原始出处**已不可考**（文件内元数据已被剥离，见第三节）。 |

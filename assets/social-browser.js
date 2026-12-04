@@ -52,6 +52,11 @@ export function openSocialBrowser(platform) {
       result.textContent = '正在总结…'
       result.textContent = (await call('summary')).summary
     }).className = 'sw-primary'
+    if (platform==='bili') actionButton(actions,'陪鲸鱼看视频',async()=>{
+      result.textContent='正在看字幕、热评和画面…'
+      const {report}=await settingsRequest('/dsh-whale/social-settings.json',{action:'watchVideo',bvid:item.id},signal)
+      result.textContent=[report.summary,...report.marks.map(m=>m.kind+' · '+m.note),'已保存到观影手账。'].join('\n')
+    })
     const opinion = el(body, 'p')
     opinion.setAttribute('role', 'status')
     actionButton(actions, '听听鲸鱼的看法', async () => {

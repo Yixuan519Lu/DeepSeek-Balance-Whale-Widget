@@ -14072,6 +14072,33 @@ dshwBodyAppend(root)
 dshwBodyAppend(menuBox)
 var quickMenu = createQuickMenu()
 dshwBodyAppend(quickMenu)
+var whaleMailBusy = false
+var whaleMailSeen = ''
+async function checkWhaleMail() {
+  if (document.hidden || whaleMailBusy) return
+  whaleMailBusy = true
+  try {
+    var response = await fetch('/dsh-whale/social-settings.json', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{"action":"whaleMail"}'})
+    if (!response.ok) return
+    var share = (await response.json()).share
+    if (!share || whaleMailSeen === share.bvid) return
+    whaleMailSeen = share.bvid
+    try {
+      if (localStorage.getItem('dshw-last-share') === share.bvid) return
+      localStorage.setItem('dshw-last-share',share.bvid)
+    } catch (err) {}
+    var note = root.querySelector('.dshwv-whale-mail') || document.createElement('button')
+    note.className = 'dshwv-whale-mail'; note.type = 'button'
+    note.style.cssText = 'position:absolute;right:4px;bottom:62%;width:max-content;max-width:min(230px,85vw);border:1px solid #a9c6df;border-radius:14px;padding:8px 12px;background:#eef7ff;color:#24476a;box-shadow:0 3px 12px #27476622;cursor:pointer;pointer-events:auto'
+    note.textContent = '鲸鱼想分享 · '+share.title
+    note.onclick = async function () { (await import('/dsh-whale/social-settings.js')).openSettings('观影手账',share.day); note.remove() }
+    root.appendChild(note)
+    setTimeout(function () { if (note.textContent === '鲸鱼想分享 · '+share.title) note.remove() },15000)
+  } catch (err) {} finally { whaleMailBusy = false }
+}
+setTimeout(checkWhaleMail,2500)
+setInterval(checkWhaleMail,60000)
+document.addEventListener('visibilitychange',checkWhaleMail)
 
 // ===== PR #105 后半：DOM 守护（SPA 切路由 / 别的插件替换 body 子树时把节点摘掉）=====
 // 背景：DSH 是 SPA，切到会话列表 / 设置 / 插件市场再回来、或其它客户端插件整体替换
@@ -21946,6 +21973,7 @@ function isWhaleHit(e) {
   }
 }
 function onDocPointerDown(e) {
+  if (e.target?.closest?.('.dshwv-whale-mail')) return
   if (quickMenu.contains(e.target)) return
   if (!quickMenu.hidden && !(e.button === 2 && isWhaleHit(e))) closeQuickMenu()
   if (e.target && e.target.closest) {
@@ -22007,6 +22035,7 @@ function onDocPointerUp(e) {
 }
 function onDocPointerCancel(e) { endDrag(e, false, true) }
 function onDocClickStopper(e) {
+  if (e.target?.closest?.('.dshwv-whale-mail')) return
   if (quickMenu.contains(e.target)) return
   // 只在鲸鱼命中区域拦截 click（保持透明区 pass-through）。
   // 持久注册（不随 endDrag 移除）——click 在 pointerup 之后派发，
@@ -22059,6 +22088,7 @@ document.addEventListener('contextmenu', onDocContextMenu, true)
 // 桌面鼠标不产生 touch 事件,原有 pointerdown/move/up 逻辑与透明区穿透完全不受影响。
 function widgetUiHit(target) {
   if (!target || !target.closest) return false
+  if (target.closest('.dshwv-whale-mail')) return true
   if (quickMenu.contains(target)) return true
   if (target.closest('.sw-dialog,.whale-settings')) return true
   return !!(target.closest('.dshwv-pop') || target.closest('.dshwv-menu') || target.closest('.dshwv-menu-btn') ||
