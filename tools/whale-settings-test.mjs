@@ -48,7 +48,7 @@ test('persona, style and read history stay out of summaries; public drafts are s
       prompts.push(JSON.parse(options.body).messages)
       return Response.json({ choices: [{ message: { content: '测试结果' } }] })
     }
-    return Response.json({ code: 0, data: { list: ['上期教程','纸飞机'].map((title, i) => ({
+    return Response.json({ code: 0, data: { item: ['上期教程','纸飞机'].map((title, i) => ({
       bvid: 'BV123456789' + i, title, owner: { name: '老师' },
     })) } })
   } })
@@ -57,6 +57,10 @@ test('persona, style and read history stay out of summaries; public drafts are s
   await run('POST', { id: 'BV1234567890' })
   assert.doesNotMatch(JSON.stringify(prompts.at(-1)), /偏好/)
   assert.equal(store.recent()[0].title, '上期教程')
+  assert.equal(store.recent()[0].summary, '测试结果')
+  assert.match(store.recent()[0].url, /BV1234567890/)
+  await run('POST', { id: 'BV1234567890', action: 'read' })
+  assert.equal(store.recent()[0].summary, '测试结果')
   await run('POST', { id: 'BV1234567891', action: 'opinion' })
   assert.match(prompts.at(-1)[1].content, /上期教程/)
   await run('POST', { id: 'BV1234567891', action: 'draft' })

@@ -83,7 +83,7 @@ export function mountSettings(root, initialTab = '账号与连接') {
     billing.rel = 'noopener noreferrer'
     for (const [id, account] of Object.entries(state.connections.platforms)) {
       const group = section(account.label + '云端账号')
-      el(group, 'span', verified.get(id) || (account.configured ? '已保存凭据，待验证' : '未绑定 · 公开榜单可用'))
+      el(group, 'span', verified.get(id) || (account.configured ? '已保存凭据，待验证' : '未绑定 · 可浏览公开内容'))
       el(group, 'small', '后台接话使用这里绑定的账号。打开原页手动发送时，使用浏览器当前登录的账号。')
       const input = field(group, account.credentialName + ' 值', '', 4096, 'password')
       input.autocomplete = 'off'
@@ -127,7 +127,21 @@ export function mountSettings(root, initialTab = '账号与连接') {
     if (state.recent.length) {
       const diary = section('最近读过的简介')
       const list = el(diary, 'ol')
-      for (const entry of state.recent) el(list, 'li', state.connections.platforms[entry.platform].label + ' · ' + entry.title)
+      for (const entry of state.recent) {
+        const row = el(list, 'li')
+        const title = state.connections.platforms[entry.platform].label + ' · ' + entry.title
+        if (!entry.url && !entry.summary && !entry.opinion) { row.textContent = title; continue }
+        const details = el(row, 'details')
+        el(details, 'summary', title)
+        if (entry.summary || entry.description) el(details, 'p', entry.summary || entry.description)
+        if (entry.opinion) el(details, 'p', '鲸鱼的看法 · ' + entry.opinion)
+        if (entry.url) {
+          const link = el(details, 'a', '查看原页 ↗')
+          link.href = entry.url
+          link.target = '_blank'
+          link.rel = 'noopener noreferrer'
+        }
+      }
     }
   }
   function browsing() {
@@ -135,6 +149,8 @@ export function mountSettings(root, initialTab = '账号与连接') {
       const prefs = state.profile.platforms[id]
       const group = section(info.label)
       const interests = field(group, '优先浏览的关键词（逗号分隔）', prefs.interests, 160)
+      const learned = state.learned?.[id] || []
+      el(group, 'small', learned.length ? '从阅读中学到：' + learned.join('、') : '读过帖子或视频后，这里会显示鲸鱼逐渐形成的兴趣。')
       const wrap = el(group, 'label')
       const drafts = el(wrap, 'input')
       drafts.type = 'checkbox'
@@ -150,7 +166,7 @@ export function mountSettings(root, initialTab = '账号与连接') {
       openChat()
     }).className = 'sw-open-chat'
     const group = section('后台任务')
-    el(group,'small','浏览每 30 分钟检查两个公开榜单。自动回复会把对方的消息交给 DeepSeek，并以绑定账号公开发送。')
+    el(group,'small','每 30 分钟按兴趣浏览贴吧帖子和 B 站视频。自动回复会把对方的消息交给 DeepSeek，并以绑定账号公开发送。')
     const labels = { roam:'自动逛贴吧和 B 站', tieba:'贴吧收到回复或 @ 时接话', bili:'B 站视频评论收到回复或 @ 时接话', qq:'QQ群友 @ 机器人时接话' }
     const switches = new Map()
     for (const channel of Object.keys(labels)) {

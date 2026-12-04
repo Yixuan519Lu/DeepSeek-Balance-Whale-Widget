@@ -19,8 +19,8 @@ for (const platform of ['tieba', 'bili']) {
         }
         assert.equal(options.headers, undefined)
         return Response.json(platform === 'tieba'
-          ? { data: { bang_topic: { topic_list: [{ topic_id: id, topic_name: '话题', topic_desc: '简介内容' }] } } }
-          : { code: 0, data: { list: [{ bvid: id, title: '视频', desc: '简介内容' }] } })
+          ? { data: { thread_list: [{ tid: id, title: '话题', abstract: [{ text: '简介内容' }] }] } }
+          : { code: 0, data: { item: [{ bvid: id, title: '视频', desc: '简介内容' }] } })
       },
     })
     async function run(method, selected, query = '') {

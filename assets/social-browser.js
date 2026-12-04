@@ -4,10 +4,10 @@ import { settingsRequest } from '/dsh-whale/social-settings.js'
 const drafts = new Map()
 
 export function openSocialBrowser(platform) {
-  const { dialog, react, show } = whaleDialog('whaleBrowser', platform === 'tieba' ? '贴吧热议话题' : 'B 站热门视频')
+  const { dialog, react, show } = whaleDialog('whaleBrowser', platform === 'tieba' ? '逛贴吧' : '刷 B 站')
   const scroll = el(dialog, 'div')
   scroll.className = 'sw-scroll'
-  const status = el(scroll, 'p', '正在读取榜单…')
+  const status = el(scroll, 'p', '正在找感兴趣的内容…')
   status.className = 'sw-status'
   status.setAttribute('role', 'status')
   const list = el(scroll, 'div')
@@ -19,7 +19,8 @@ export function openSocialBrowser(platform) {
     const card = document.createElement('details')
     card.className = 'sw-card'
     const title = el(card, 'summary', item.title)
-    if (item.author) el(title, 'small', 'UP 主 · ' + item.author)
+    const byline = [item.topic && (platform === 'tieba' ? item.topic + '吧' : item.topic), item.author].filter(Boolean).join(' · ')
+    if (byline) el(title, 'small', byline)
     const body = el(card, 'div')
     body.className = 'sw-card-body'
     el(body, 'p', item.description || '平台未提供简介')
@@ -27,6 +28,13 @@ export function openSocialBrowser(platform) {
     actions.className = 'sw-actions'
     const result = el(body, 'p')
     result.setAttribute('role', 'status')
+    let recorded = false
+    card.addEventListener('toggle', async () => {
+      if (!card.open || recorded) return
+      recorded = true
+      try { await settingsRequest(endpoint, { id: item.id, action: 'read' }, signal) }
+      catch { recorded = false }
+    })
     function call(action, params) {
       react()
       return settingsRequest(endpoint, { id: item.id, action, ...params }, signal)
@@ -51,7 +59,7 @@ export function openSocialBrowser(platform) {
       try { opinion.textContent = (await call('opinion')).text }
       catch (err) { opinion.textContent = err.message }
     })
-    const link = el(actions, 'a', platform === 'tieba' ? '打开话题 ↗' : '打开视频 ↗')
+    const link = el(actions, 'a', platform === 'tieba' ? '打开帖子 ↗' : '打开视频 ↗')
     link.href = item.url
     link.target = '_blank'
     link.rel = 'noopener noreferrer'

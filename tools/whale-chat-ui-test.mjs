@@ -40,7 +40,13 @@ async function exercise() {
   await wait('packaged portrait', () => chat.querySelector('.sw-mark')?.naturalWidth === 256)
   const log = chat.querySelector('[role=log]')
   const speakerIs = name => chat.querySelector('header h2').textContent === name
+  if (sessionStorage.getItem('verify-reload')) {
+    await wait('SQLite history restored after a real page reload', () => speakerIs('小蓝') && log.textContent.includes('我叫小蓝') && log.querySelector('a')?.textContent.includes('纸飞机'))
+    if (log.querySelectorAll('[data-speaker=user]').length < 8) throw Error('transcript truncated after reload')
+    return
+  }
   await wait('configured identity in the header', () => speakerIs('潮汐') && chat.querySelector('.sw-signature').textContent === '纸飞机顺着海风飞。')
+  await wait('first history page ready', () => !chat.querySelector('button[type=submit]').disabled && log.childElementCount)
   if (log.querySelector('.sw-speaker') || log.textContent.includes('潮汐')) throw Error('name repeated in greeting')
   const compose = chat.querySelector('.sw-compose')
   if (compose.querySelectorAll('button').length !== 1 || !button(compose, '发送')) throw Error('unexpected default input buttons')
@@ -52,6 +58,7 @@ async function exercise() {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !reacts()) throw Error('avatar or desktop pet did not spring back')
   if (log.childElementCount !== 1) throw Error('petting sent a message')
   const send = async (message, expected) => {
+    await wait('history page ready', () => !chat.querySelector('button[type=submit]').disabled)
     const log = chat.querySelector('[role=log]')
     const count = log.childElementCount
     chat.querySelector('textarea').value = message
@@ -165,6 +172,9 @@ async function exercise() {
   await send('把名字改成小蓝', '我叫小蓝')
   button(log.lastChild, '在「人格与记忆」查看').click()
   await wait('deep link uses latest nickname', () => [...fromSettings.querySelectorAll('input')].some(node => node.value === '小蓝'))
+  sessionStorage.setItem('verify-reload', '1')
+  location.reload()
+  await new Promise(() => {})
 }
 
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {

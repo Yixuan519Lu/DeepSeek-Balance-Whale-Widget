@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { activityStore } from '../lib/social-activity.mjs'
+import { profileStore } from '../lib/whale-profile.mjs'
+import { feedReader } from '../lib/social.mjs'
+import { readingInterests } from '../lib/reading-interests.mjs'
+
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-discovery-'))
+  const activity = activityStore(dir), profile = profileStore(dir)
+  t.after(() => { activity.close(); fs.rmSync(dir, { recursive: true, force: true }) })
+  return { dir, activity, profile }
+}
+
+test('private turns survive restart, page backwards, isolate browsers and deduplicate retries', async t => {
+  const { activity } = fixture(t)
+  const thread = 'a'.repeat(64)
+  let calls = 0, context
+  const turn = async ({ message, history }) => {
+    calls++
+    context = history
+    return message === 'BDUSS=private' ? { text: '请前往设置', omitFromHistory: true } : { text: '答' + message }
+  }
+  const send = (n, message = String(n)) => activity.privateTurn({ thread, requestId: n.toString(16).padStart(32, '0'), message }, turn)
+  for (let i = 1; i <= 39; i++) await send(i)
+  await send(40, 'BDUSS=private')
+  activity.close()
+  await send(39)
+  assert.equal(calls, 40)
+  await send(41)
+  assert.equal(context.length, 12)
+  assert.equal(context.at(-1).content, '答39')
+  const page = await activity.privateTurn({ thread, action: 'history' }, turn)
+  assert.equal(page.turns.length, 30)
+  assert.equal(page.more, true)
+  assert.equal(page.turns.at(-2).question, '账号与连接')
+  assert.doesNotMatch(JSON.stringify(page), /BDUSS=private/)
+  const older = await activity.privateTurn({ thread, action: 'history', before: page.turns[0].id }, turn)
+  assert.equal(older.turns.length, 11)
+  assert.equal(older.turns[0].question, '1')
+  assert.equal((await activity.privateTurn({ thread: 'b'.repeat(64), action: 'history' }, turn)).turns.length, 0)
+  const gate = Promise.withResolvers()
+  const pending = activity.privateTurn({ thread, requestId: 'f'.repeat(32), message: '等待' }, () => gate.promise)
+  assert.equal((await activity.privateTurn({ thread, action: 'history' }, turn)).pending, true)
+  await assert.rejects(send(42), { status: 409 })
+  gate.resolve({ text: '完成' })
+  await pending
+})
+
+test('older SQLite tables upgrade in place and keep more than forty readings and past signatures', t => {
+  const { activity, profile, dir } = fixture(t)
+  const old = new DatabaseSync(path.join(dir, 'whale-activity.sqlite'))
+  old.exec("CREATE TABLE finds(platform TEXT,id TEXT,title TEXT,description TEXT,url TEXT,at INTEGER,PRIMARY KEY(platform,id)); INSERT INTO finds VALUES('tieba','0','旧帖子','','',1)")
+  old.close()
+  const social = new DatabaseSync(path.join(dir, 'whale-social.sqlite'))
+  social.exec("CREATE TABLE reading(platform TEXT,id TEXT,title TEXT,author TEXT,at INTEGER,PRIMARY KEY(platform,id)); INSERT INTO reading VALUES('bili','0','旧阅读','',1)")
+  social.close()
+  const group = { appId: '42', group: 'test' }
+  for (let n = 1; n <= 55; n++) {
+    const item = { id: String(n), title: '摄影', description: '镜头', topic: '摄影', url: '', author: '' }
+    profile.recordRead('bili', item)
+    activity.remember('tieba', item, n)
+    activity.rememberGroup(group, 'tieba', item, n)
+  }
+  assert.equal(profile.recent().at(-1).title, '旧阅读')
+  assert.equal(activity.recentFinds('tieba').find(r => r.id === '0').title, '旧帖子')
+  assert.equal(activity.groupFinds(group).length, 55)
+  for (const day of ['2026-12-01', '2026-12-02']) {
+    activity.claimSignature(day)
+    activity.saveSignature(day, '签名' + day)
+  }
+  const db = new DatabaseSync(path.join(dir, 'whale-activity.sqlite'), { readOnly: true })
+  try { assert.equal(db.prepare('SELECT count(*) AS n FROM signature_history').get().n, 2) } finally { db.close() }
+})
+
+test('actual reads change ranking, source selection and exploration with independent QQ group histories', async t => {
+  const { profile, activity } = fixture(t)
+  let now = Date.now()
+  const video = { bvid: 'BV1234567890', title: '天文望远镜', desc: '星空' }
+  const other = { bvid: 'BV1234567891', title: '钢琴音乐' }
+  const similar = { bvid: 'BV1234567892', title: '天文摄影与望远镜' }
+  const urls = []
+  const browse = feedReader(async url => {
+    urls.push(new URL(url))
+    if (url.includes('baidu.com')) return Response.json({ data: { forum: { name: new URL(url).searchParams.get('kw') }, thread_list: [{ tid: 42, title: '镜头对比' }] } })
+    if (url.includes('/archive/related')) return Response.json({ code: 0, data: [video] })
+    return Response.json({ code: 0, data: { item: [other, video, similar] } })
+  }, { activity, profile, now: () => now })
+  const first = await browse('bili')
+  assert.equal(first[0].id, other.bvid)
+  profile.recordRead('bili', first[1])
+  assert.equal((await browse('bili'))[0].id, similar.bvid)
+  assert.equal(urls.length, 1)
+  now += 61000
+  await browse('bili')
+  assert.equal(urls.at(-1).searchParams.get('bvid'), video.bvid)
+  for (let i = 0; i < 2; i++) { now += 61000; await browse('bili') }
+  assert.match(urls.at(-1).pathname, /feed\/rcmd/)
+  const group = { appId: '42', group: 'one' }
+  await browse('bili', group)
+  assert.match(urls.at(-1).pathname, /feed\/rcmd/)
+  activity.rememberGroup(group, 'bili', first[0], now)
+  now += 61000
+  await browse('bili', group)
+  assert.equal(urls.at(-1).searchParams.get('bvid'), other.bvid)
+  profile.recordRead('tieba', { id: '28', topic: '摄影', title: '摄影镜头入门' })
+  await browse('tieba')
+  assert.equal(urls.at(-1).searchParams.get('kw'), '摄影')
+  const old = { platform: 'bili', id: 'old', title: '吉他', at: now - 91 * 86400000 }
+  assert.deepEqual(readingInterests('bili', '', [old], [], now).learned, [])
+})

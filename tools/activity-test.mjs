@@ -76,9 +76,9 @@ test('idle by default, roaming persists, ranks items and coalesces simultaneous 
   const browse = feedReader(async url => {
     calls++
     await new Promise(resolve => setImmediate(resolve))
-    return Response.json(url.includes('bilibili') ? {code:0,data:{list:[
+    return Response.json(url.includes('bilibili') ? {code:0,data:{item:[
       {bvid:'BV1234567890',title:'other'}, {bvid:'BV1234567891',title:'cats'},
-    ]}} : {data:{bang_topic:{topic_list:[{topic_id:42,topic_name:'hello'}]}}})
+    ]}} : {data:{thread_list:[{tid:42,title:'hello'}]}})
   })
   const runner = activityRunner({profile,store,browse,adapters:{}})
   try {
