@@ -28,6 +28,7 @@ export async function settingsRequest(url, body, signal) {
   if (!res.ok) {
     const error = new Error(data.error || (res.status === 403 ? '请从有管理权限的 DSH 入口打开' : '请求失败（' + res.status + '）'))
     error.status = res.status
+    if (res.status===409 && typeof data.rest?.name==='string') error.rest=data.rest
     throw error
   }
   return data

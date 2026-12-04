@@ -686,7 +686,7 @@ var css = [
     box-sizing: border-box; padding: 9px; gap: 8px; border: 1px solid #abc8d8; border-radius: 18px;
     background: #f5fafc; color: var(--wh-menu-ink); color-scheme: light;
     box-shadow: 0 8px 28px #20317024, 0 2px 6px #2031700d;
-    font: 13px/1.4 system-ui, "Microsoft YaHei", sans-serif;
+    font: 14px/1.55 "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
     visibility: hidden; opacity: 0; pointer-events: none; transform: scale(.98) translateY(4px);
     transition: opacity .15s ease, transform .15s ease, visibility 0s .15s;
   }
@@ -1078,7 +1078,7 @@ var css = [
     background:repeating-radial-gradient(ellipse at 95% 170%,transparent 0 17px,#ffffff10 18px 19px,transparent 20px 31px),linear-gradient(105deg,#174468,#217b91);
   }
   .dshwv-menu[data-page=home] .dshwv-hub-header { min-height:57px; padding-inline:16px 8px; }
-  .dshwv-hub-header h2 { margin:0; color:inherit; font-family:inherit; font-weight:700; font-size:16px; line-height:1.2; }
+  .dshwv-hub-header h2 { margin:0; color:inherit; font-family:inherit; font-weight:650; font-size:17px; line-height:1.4; }
   .dshwv-menu[data-page=home] h2 { font-size:19px; letter-spacing:.04em; }
   .dshwv-hub-header img { width:54px; height:54px; margin-left:auto; object-fit:contain; }
   .dshwv-hub-header button { display:grid; place-items:center; min-width:36px; height:36px; padding:0; border:1px solid #ffffff64; border-radius:9px; background:#ffffff14; color:inherit; cursor:pointer; }

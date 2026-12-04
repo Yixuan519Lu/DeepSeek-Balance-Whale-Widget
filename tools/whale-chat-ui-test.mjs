@@ -8,6 +8,8 @@ import path from 'node:path'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chatHandler } from '../lib/whale-chat.mjs'
+import { socialHandler } from '../lib/social.mjs'
+import { chatPresence } from '../lib/whale-routine.mjs'
 import { completion, fixtureReply } from './chat-model-fixture.mjs'
 import { readingCleanup } from '../lib/reading-cleanup.mjs'
 import { connections, settingsHandler } from '../lib/whale-connections.mjs'
@@ -416,9 +418,42 @@ async function exercise() {
   tap(fromSettings,true)
   if (chat.open) tap(chat,true)
   await fetch('/test-sleep',{method:'POST'})
+  const {openSocialBrowser}=await import('/dsh-whale/social-browser.js')
+  const {sleepNotice}=await import('/dsh-whale/social-ui.js')
+  const loadedScenes=new Set()
+  for (const value of [0,.4,.9]) {
+    const holder=document.createElement('div')
+    const random=Math.random
+    try { Math.random=()=>value; sleepNotice(holder).update('小蓝',null,'可以先留言') }
+    finally { Math.random=random }
+    const art=holder.querySelector('img')
+    await art.decode()
+    loadedScenes.add(art.src)
+  }
+  if (loadedScenes.size!==3) throw Error('expected three distinct bundled sleep illustrations')
+  const sleepingFeed=async platform=>{
+    openSocialBrowser(platform)
+    return wait('sleep notice in '+platform,()=>{
+      const dialog=document.querySelector('dialog[data-whale-browser][open]')
+      const card=dialog?.querySelector('.sw-sleep')
+      return card?.textContent.includes('小蓝') && card.textContent.includes('08:00') && card.querySelector('img').naturalWidth && dialog
+    })
+  }
+  for (const platform of ['bili','tieba']) {
+    const feed=await sleepingFeed(platform)
+    const art=feed.querySelector('.sw-sleep img')
+    const polls=()=>performance.getEntriesByType('resource').filter(row=>row.name.endsWith('social.json?platform='+platform)).length
+    const before=polls()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait('sleep status poll',()=>polls()>before && !feed.querySelector('.sw-card'))
+    document.dispatchEvent(new CustomEvent('dsh-whale:speaker',{detail:{name:'月牙'}}))
+    if (feed.querySelector('.sw-sleep img')!==art || !feed.textContent.includes('月牙')) throw Error('sleep notice lost its scene or nickname on update')
+    tap(feed,true)
+    await wait('sleeping feed closed',()=>!feed.isConnected)
+  }
   context()
   shortcuts[0].click()
-  await wait('sleep hint',()=>chat.open && aside.textContent.includes('小蓝睡着了'))
+  await wait('sleep hint',()=>chat.open && aside.textContent.includes('小蓝') && aside.textContent.includes('可以先留言') && aside.querySelector('.sw-sleep img')?.naturalWidth)
   const beforeSleep=log.querySelectorAll('[data-speaker=whale]').length
   for (const message of ['我看到了一张星图','明早一起聊聊吧']) {
     await wait('sleep composer ready',()=>!chat.querySelector('button[type=submit]').disabled)
@@ -428,7 +463,11 @@ async function exercise() {
   }
   if (log.querySelectorAll('[data-speaker=whale]').length!==beforeSleep) throw Error('whale spoke in its sleep')
   tap(chat,true)
+  const feed=await sleepingFeed('bili')
   await fetch('/test-wake',{method:'POST'})
+  document.dispatchEvent(new Event('visibilitychange'))
+  await wait('awake browser replaces sleep notice with feed',()=>!feed.querySelector('.sw-sleep') && feed.querySelector('.sw-card'))
+  tap(feed,true)
   context()
   shortcuts[0].click()
   await wait('one wake reply on reopening',()=>chat.open && log.lastChild.textContent==='你好呀' && log.querySelectorAll('[data-speaker=whale]').length===beforeSleep+1)
@@ -483,6 +522,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
     return Response.json({code:0,data:{isLogin:true,mid:42,uname:'蓝鲸测试号'}})
   },profile)
   const settings = settingsHandler({ store: profile, activity, life, readBody,now:()=>chatTime, cleanReadings:readingCleanup(dir),accounts })
+  const restingFeed=socialHandler({profile,now:()=>chatTime,readBody,request:()=>assert.fail('external feed request during sleep')})
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
     '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/whale-activity.js':'whale-activity.js', '/dsh-whale/persona-markdown.js':'persona-markdown.js', '/dsh-whale/social-browser.js': 'social-browser.js' }
   const result = Promise.withResolvers()
@@ -498,8 +538,14 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
       return res.end(fs.readFileSync(new URL('../icon.png', import.meta.url)))
     }
     if (url === '/dsh-whale/social.json') {
+      if (chatPresence(chatTime,profile.read().routine.sleep).asleep) return restingFeed(req,res)
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify({ items: [{ id: req.url.includes('platform=bili') ? 'BV1234567890' : '42', title: req.url.includes('snapshot=1') ? '新条目' : '原条目', description: '简介', url: 'https://example.com/' }] }))
+    }
+    const sleepArt=/^\/dsh-whale\/sleep-(moon|rice|tail)\.webp$/.exec(url)
+    if (sleepArt) {
+      res.setHeader('Content-Type','image/webp')
+      return res.end(fs.readFileSync(new URL('../assets/sleep/'+sleepArt[1]+'.webp',import.meta.url)))
     }
     if (Object.hasOwn(files, url)) {
       res.setHeader('Content-Type', url.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8')

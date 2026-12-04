@@ -44,8 +44,14 @@ test('at 23:49 every registered whale action is blocked, while private mail and 
   await runner.tick()
   await runner.reply({channel:'qq',id:'x',scope:'x',text:'逛B站',at:now()},{respond:work})
   const http=socialHandler({profile,now,readBody:req=>req.body,browse:work,request:work,resolveKey:work})
+  profile.update({action:'persona',name:'泡泡',revision:profile.read().revision})
   for (const platform of ['tieba','bili']) {
-    assert.equal((await call(http,null,'/?platform='+platform)).code,409)
+    for (const suffix of ['','&snapshot=1']) {
+      const blocked=await call(http,null,'/?platform='+platform+suffix)
+      assert.equal(blocked.code,409)
+      assert.match(blocked.data.error,/泡泡/)
+      assert.deepEqual(blocked.data.rest,{name:'泡泡',wakeAt:at('08:00')+86400000})
+    }
     for (const action of ['read','draft','summary','opinion','suggest','preview'])
       assert.equal((await call(http,{action},'/?platform='+platform)).code,409)
   }

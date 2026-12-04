@@ -1,5 +1,5 @@
 import { settingsRequest, openSettings } from '/dsh-whale/social-settings.js'
-import { el as add, button, whaleDialog, watchSnapshots } from '/dsh-whale/social-ui.js'
+import { el as add, button, sleepNotice, whaleDialog, watchSnapshots } from '/dsh-whale/social-ui.js'
 
 const randomId = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), value => value.toString(16).padStart(2, '0')).join('')
 function threadKey() {
@@ -42,7 +42,7 @@ function createConversation() {
   log.className = 'sw-chat-log'
   log.setAttribute('role', 'log')
   log.setAttribute('aria-label', '聊天记录')
-  const aside = add(thread,'p')
+  const aside = add(thread,'div')
   aside.className = 'sw-chat-aside'
   aside.setAttribute('aria-live','polite')
   aside.hidden = true
@@ -63,10 +63,18 @@ function createConversation() {
 
   let cursor, retry, refreshTimer, latestPage
   let loading = false, generation = 0, asleep = false, waiting = false, queued = 0, retryAt = 0
+  let sleepCard,wakeAt
   function showPresence() {
     const name = heading.textContent
-    aside.textContent = asleep ? name+'睡着了，醒来后会回复。' :
-      queued ? (retryAt > Date.now() ? '留言已保存，暂时未能回复，稍后会再试。' : name+'醒了，正在看你的留言。') :
+    if (asleep) {
+      if (!sleepCard) { aside.replaceChildren(); sleepCard=sleepNotice(aside) }
+      sleepCard.update(name,wakeAt,queued?'留言已收好，睡醒一起回':'可以先留言，睡醒一起回')
+      aside.hidden=false
+      return
+    }
+    sleepCard?.remove()
+    sleepCard=null
+    aside.textContent = queued ? (retryAt > Date.now() ? '留言已保存，暂时未能回复，稍后会再试。' : name+'醒了，正在看你的留言。') :
       waiting ? name+'抬起眼睛，静静地望向你。' : ''
     aside.hidden = !aside.textContent
   }
@@ -135,6 +143,7 @@ function createConversation() {
       older.hidden = !page.more
     }
     asleep = page.presence.asleep
+    wakeAt=page.presence.changesAt
     queued = page.queued
     retryAt = page.retryAt
     waiting = page.waiting
@@ -198,6 +207,7 @@ function createConversation() {
       retry = undefined
       if (answer.queued) {
         asleep = answer.presence.asleep
+        wakeAt=answer.presence.changesAt
         queued++
         userRow.querySelector('p').textContent = answer.question
         status.textContent = ''
@@ -232,7 +242,12 @@ function createConversation() {
     }
   }
   let watcher
-  dialog.addEventListener('close', () => { if (!dialog.open) { watcher?.abort(); clearTimeout(refreshTimer) } })
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) {
+      watcher?.abort(); clearTimeout(refreshTimer)
+      sleepCard?.remove(); sleepCard=null
+    }
+  })
   function open(share) {
     if (share) pendingShare=share
     show()

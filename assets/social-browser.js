@@ -1,4 +1,4 @@
-import { el, button, whaleDialog, watchSnapshots } from '/dsh-whale/social-ui.js'
+import { el, button, sleepNotice, whaleDialog, watchSnapshots } from '/dsh-whale/social-ui.js'
 import { settingsRequest } from '/dsh-whale/social-settings.js'
 
 const drafts = new Map()
@@ -7,13 +7,32 @@ export function openSocialBrowser(platform) {
   const { dialog, react, show } = whaleDialog('whaleBrowser', platform === 'tieba' ? '逛贴吧' : '刷 B 站')
   const scroll = el(dialog, 'div')
   scroll.className = 'sw-scroll'
-  const status = el(scroll, 'p', '正在找感兴趣的内容…')
+  const status = el(scroll, 'div', '正在找感兴趣的内容…')
   status.className = 'sw-status'
   status.setAttribute('role', 'status')
   const list = el(scroll, 'div')
   const endpoint = '/dsh-whale/social.json?platform=' + platform
   const controller = new AbortController()
   const signal = controller.signal
+  let sleepCard,rest
+  const sleepHint=platform==='bili'?'等醒了再一起刷 B 站':'等醒了再一起逛贴吧'
+  function showRest(state) {
+    rest=state
+    if (!sleepCard) {
+      status.replaceChildren()
+      sleepCard=sleepNotice(status)
+    }
+    sleepCard.update(rest.name,rest.wakeAt,sleepHint)
+    list.hidden=true
+  }
+  function clearRest() {
+    sleepCard?.remove()
+    sleepCard=rest=null
+    list.hidden=false
+  }
+  document.addEventListener('dsh-whale:speaker',event=>{
+    if (rest && event.detail?.name) showRest({...rest,name:event.detail.name})
+  },{signal})
 
   function cardFor(item, allowDrafts) {
     const card = document.createElement('details')
@@ -33,7 +52,7 @@ export function openSocialBrowser(platform) {
       if (!card.open || recorded) return
       recorded = true
       try { await settingsRequest(endpoint, { id: item.id, action: 'read' }, signal) }
-      catch { recorded = false }
+      catch (err) { recorded = false; if (!signal.aborted && err.rest) showRest(err.rest) }
     })
     function call(action, params) {
       react()
@@ -43,7 +62,10 @@ export function openSocialBrowser(platform) {
       const btn = button(parent, label, async () => {
         btn.disabled = true
         try { await run() } catch (err) {
-          if (!signal.aborted) result.textContent = err.message
+          if (!signal.aborted) {
+            if (err.rest) showRest(err.rest)
+            else result.textContent = err.message
+          }
         } finally { btn.disabled = false }
       })
       return btn
@@ -62,7 +84,7 @@ export function openSocialBrowser(platform) {
     actionButton(actions, '听听鲸鱼的看法', async () => {
       opinion.textContent = '正在思考…'
       try { opinion.textContent = (await call('opinion')).text }
-      catch (err) { opinion.textContent = err.message }
+      catch (err) { if (err.rest) throw err; opinion.textContent = err.message }
     })
     const link = el(actions, 'a', platform === 'tieba' ? '打开帖子 ↗' : '打开视频 ↗')
     link.href = item.url
@@ -143,7 +165,7 @@ export function openSocialBrowser(platform) {
   // Apply the latest host result as soon as the reader folds the last card.
   let latest, displayed, loaded = false
   function render() {
-    if (!latest || list.querySelector(':scope > details[open]')) return
+    if (rest || !latest || list.querySelector(':scope > details[open]')) return
     const signature = JSON.stringify([latest.items, latest.drafts])
     if (signature !== displayed) {
       const focused = document.activeElement?.closest('summary')
@@ -166,17 +188,24 @@ export function openSocialBrowser(platform) {
     if (loading || signal.aborted) return
     loading = true
     try {
-      const data = await settingsRequest(endpoint + (loaded ? '&snapshot=1' : ''), null, signal)
+      const data = await settingsRequest(endpoint + (loaded && !rest ? '&snapshot=1' : ''), null, signal)
       if (signal.aborted) return
+      if (rest) clearRest()
       if (!Array.isArray(data.items)) { loaded = false; return }
       latest = data
       loaded = true
       render()
-    } catch (err) { if (!signal.aborted) status.textContent = err.message }
+    } catch (err) {
+      if (!signal.aborted) {
+        if (err.rest) showRest(err.rest)
+        else { clearRest(); status.textContent=err.message }
+      }
+    }
     finally { loading = false }
   }
   dialog.addEventListener('close', () => { controller.abort(); dialog.remove() }, { once: true })
   show()
   sync()
   watchSnapshots(sync, signal)
+  document.addEventListener('dsh-whale:presence-changed',sync,{signal})
 }

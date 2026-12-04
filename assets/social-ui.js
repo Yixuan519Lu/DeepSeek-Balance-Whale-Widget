@@ -21,6 +21,39 @@ export function button(parent, label, action) {
   return node
 }
 
+const sleepScenes = [
+  { image:'/dsh-whale/sleep-moon.webp', caption:'枕着小月牙，已经睡熟啦。' },
+  { image:'/dsh-whale/sleep-rice.webp', caption:'在梦里给自己留了个饭团。' },
+  { image:'/dsh-whale/sleep-tail.webp', caption:'抱着尾巴，睡成了软乎乎的一团。' },
+]
+const wakeClock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+
+// Choose once when a sleep notice appears. Status polls and renames keep the same scene.
+export function sleepNotice(parent) {
+  const scene=sleepScenes[Math.floor(Math.random()*sleepScenes.length)]
+  const box=el(parent,'div')
+  box.className='sw-sleep'
+  const picture=el(box,'img')
+  picture.alt=''
+  picture.src=scene.image
+  picture.onerror=()=>{picture.hidden=true}
+  const copy=el(box,'div')
+  const caption=el(copy,'strong')
+  const detail=el(copy,'small')
+  const action=el(detail,'span')
+  const clock=el(detail,'span')
+  return {
+    update(name,wakeAt,hint) {
+      const title=name+scene.caption
+      const time=Number.isFinite(wakeAt)?wakeClock.format(wakeAt)+' 起床（北京时间）':''
+      if (title!==caption.textContent) caption.textContent=title
+      if (action.textContent!==hint) action.textContent=hint
+      if (clock.textContent!==time) clock.textContent=time
+    },
+    remove:()=>box.remove(),
+  }
+}
+
 // Only explicitly registered, non-secret editor fields get browser drafts.
 // A draft applies to the saved value it was edited from, including false and ''.
 export function rememberInput(id, input, options = {}) {

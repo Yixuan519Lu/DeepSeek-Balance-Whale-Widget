@@ -10,7 +10,9 @@
   --sw-accent: #126397;
   --sw-on-accent: #fff;
   color: var(--sw-ink);
-  font: 15px/1.55 system-ui, "Microsoft YaHei", sans-serif;
+  --sw-font: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
+  font: 400 15px/1.7 var(--sw-font);
+  text-autospace: normal;
 }
 @media (prefers-color-scheme: dark) {
   .sw-dialog, .whale-settings {
@@ -50,7 +52,7 @@
     repeating-radial-gradient(ellipse at 98% 190%, transparent 0 22px, #ffffff10 23px 24px, transparent 25px 42px),
     linear-gradient(115deg, #114671, #17669a 65%, #218696);
 }
-.sw-header h2 { flex: 1; color: inherit; font: 700 19px/1.35 system-ui, sans-serif; margin: 0; }
+.sw-header h2 { flex: 1; color: inherit; font: 650 20px/1.35 var(--sw-font); letter-spacing: .025em; margin: 0; }
 .sw-chat-identity { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .sw-chat-identity h2 { flex: none; max-width: 100%; overflow-wrap: anywhere; }
 .sw-signature { color: #d8edf8; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -82,6 +84,26 @@
 .sw-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; padding: 16px 20px 20px; }
 .sw-status { color: var(--sw-muted); font-size: 13px; margin: 0 0 10px; overflow-wrap: anywhere; }
 .sw-status:empty { display: none; }
+.sw-status:has(.sw-sleep) { margin:0; }
+.sw-sleep {
+  display:flex; align-items:center; justify-content:center; gap:clamp(12px,3vw,24px);
+  padding:14px 8px; text-align:start;
+  border-radius:14px; background:radial-gradient(ellipse 43% 54% at 25% 50%,var(--sw-tint),transparent);
+}
+.sw-sleep img { width:clamp(110px,30%,164px); height:116px; flex:none; object-fit:contain; }
+.sw-sleep > div { min-width:0; overflow-wrap:anywhere; }
+.sw-sleep strong { display:block; color:var(--sw-ink); font-size:17px; line-height:1.55; font-weight:600; text-wrap:pretty; }
+.sw-sleep small { display:flex; flex-wrap:wrap; gap:2px 10px; margin-top:6px; color:var(--sw-muted); font-size:13px; line-height:1.65; }
+.sw-sleep small span:empty { display:none; }
+.sw-chat-aside .sw-sleep { gap:10px; padding:3px 0; background:none; }
+.sw-chat-aside .sw-sleep img { width:60px; height:50px; }
+.sw-chat-aside .sw-sleep strong { font-size:14px; }
+.sw-chat-aside .sw-sleep small { margin-top:2px; font-size:12px; }
+@media (max-width:400px) {
+  .sw-status .sw-sleep { flex-direction:column; gap:6px; padding:10px 4px 16px; text-align:center; }
+  .sw-status .sw-sleep img { width:140px; height:96px; }
+  .sw-status .sw-sleep small { justify-content:center; }
+}
 .sw-card, .whale-settings section {
   margin: 0 0 8px; background: var(--sw-card); border: 1px solid var(--sw-line); border-radius: 14px;
 }
@@ -141,8 +163,9 @@
 .whale-settings .sw-open-chat { margin-bottom: 10px; }
 .whale-settings section { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 14px; }
 .whale-settings h4, .whale-settings label, .whale-settings small, .whale-settings section > div { width: 100%; margin: 0; }
-.whale-settings h4 { color: var(--sw-ink); font-size: 15px; }
-.whale-settings small, .whale-settings label { color: var(--sw-muted); font-size: 13px; }
+.whale-settings h4 { color: var(--sw-ink); font-size: 16px; font-weight:650; line-height:1.5; }
+.whale-settings label { color: var(--sw-ink); font-size: 14px; }
+.whale-settings small { color: var(--sw-muted); font-size: 13px; }
 .whale-settings input:not([type=checkbox]), .whale-settings textarea { display: block; width: 100%; margin-top: 4px; }
 .whale-settings [role=status]:not(:empty) { margin: 8px 0; color: var(--sw-blue); white-space: pre-wrap; }
 @media (max-width: 440px), (max-height: 480px) {

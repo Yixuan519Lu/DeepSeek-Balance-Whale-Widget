@@ -23,6 +23,7 @@ B 站自主观影的作息、日记、长期记忆与分享流程参考了 [Alte
 | `DSniang02.png` | 与 `DSniang1.png` 同系列的备用整图，兼容旧版手动安装路径。 |
 | `artwork/window-whale.png` | 使用 OpenAI ImageGen 参考用户提供的蓝发鲸鱼娘盆帽形象绘制，表现角色挤出窗口的动作。 |
 | `artwork/whale-portrait.png` | 使用 OpenAI ImageGen 参考本仓库的 `DSniang1.png` 绘制的鲸鱼娘大头照。 |
+| `artwork/sleep/{moon,rice,tail}.png` | 内置 OpenAI ImageGen 参考仓库里的「挤出窗口」鲸鱼娘生成。三款分别以赛璐璐绘制枕着月牙、手搭饭盆的睡姿，以水彩绘制趴在海绿色被子上梦见饭团的睡姿，以羊毛毡表现盖着小毯、抱住尾巴的睡姿。插件使用 `assets/sleep/` 中的透明 WebP 缩略图。 |
 | `assets/roles/*.png`、`icon.png` | 两张桌宠图片由对应原图缩至 512×512，插件图标由「挤出窗口」缩至 256×256，均保留透明背景。 |
 | `rua.gif`、`bubble-petpet.gif` | 内置动图素材。 |
 | `bubble-money1.gif` | 内置泡泡图（余额预警默认内容的配图）。 |
