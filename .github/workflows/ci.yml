@@ -36,4 +36,13 @@ jobs:
       - name: Run audit self-tests
         run: node tools/ci-audit-selftest.mjs
       - name: Test browsing, accounts and persona
-        run: node --test tools/social-test.mjs tools/whale-settings-test.mjs
+        run: |
+          node --test tools/*-test.mjs
+          python3 tools/tieba-inbox-test.py
+      - name: Verify Tieba adapter with the published codecs
+        run: |
+          npm install --ignore-scripts --no-package-lock --include=optional
+          DSHW_TEST_TIEBA_CODEC=1 node --test --test-name-pattern='published Tieba codec' tools/activity-test.mjs
+          python3 -m venv "$RUNNER_TEMP/whale-tieba"
+          "$RUNNER_TEMP/whale-tieba/bin/pip" install 'aiotieba==4.8.2'
+          "$RUNNER_TEMP/whale-tieba/bin/python" -c 'from aiotieba import Client; assert all(hasattr(Client, n) for n in ("get_replys", "get_ats", "get_comments", "get_fid"))'

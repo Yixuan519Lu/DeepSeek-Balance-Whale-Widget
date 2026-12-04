@@ -81,7 +81,7 @@ export function mountSettings(root) {
     for (const [id, account] of Object.entries(state.connections.platforms)) {
       const group = section(account.label + '云端账号')
       el(group, 'span', verified.get(id) || (account.configured ? '已保存凭据，待验证' : '未绑定 · 公开榜单可用'))
-      el(group, 'small', '云端绑定用于核对平台身份。到原页发言使用浏览器中登录的账号。')
+      el(group, 'small', '后台接话使用这里绑定的账号。打开原页手动发送时，使用浏览器当前登录的账号。')
       const input = field(group, account.credentialName + ' 值', '', 4096, 'password')
       input.autocomplete = 'off'
       async function connect(action) {
@@ -136,11 +136,51 @@ export function mountSettings(root) {
       const drafts = el(wrap, 'input')
       drafts.type = 'checkbox'
       drafts.checked = prefs.drafts
-      wrap.append(' 允许生成和编辑' + info.scope + '草稿')
+      wrap.append(' 允许生成和编辑' + info.scope + '草稿；关闭后也会暂停本平台的自动接话')
       control(group, '保存' + info.label + '偏好', () => save({ action: 'platform', platform: id, interests: interests.value, drafts: drafts.checked }))
     }
   }
-  const tabs = { '账号与连接': accounts, '人格与记忆': personality, '浏览与发言': browsing }
+  function background() {
+    const group = section('后台任务')
+    el(group,'small','浏览每 30 分钟检查两个公开榜单。自动回复会把对方的消息交给 DeepSeek，并以绑定账号公开发送。')
+    const labels = { roam:'自动逛贴吧和 B 站', tieba:'贴吧收到回复或 @ 时接话', bili:'B 站视频评论收到回复或 @ 时接话', qq:'QQ群友 @ 机器人时接话' }
+    for (const [channel,label] of Object.entries(labels)) {
+      const enabled = Boolean(state.profile.activity[channel])
+      control(group, (enabled ? '关闭 · ' : '开启 · ') + label, async () => {
+        await save({ action:'activity', channel, enabled:!enabled })
+        render()
+      })
+    }
+    const credentials = section('自动回复连接')
+    el(credentials,'small','B 站使用已绑定账号的 SESSDATA 和同账号的 bili_jct。QQ群需在 QQ 开放平台配置消息回调。')
+    el(credentials,'small',state.qqStatus)
+    for (const [name,item] of Object.entries(state.connections.chat)) {
+      const input = field(credentials,item.label + (item.configured ? '（已保存）' : ''),'',256,'password')
+      input.autocomplete = 'off'
+      control(credentials,'保存 ' + item.label, async () => {
+        await call({ action:'chatCredential', field:name, value:input.value.trim() })
+        await reload()
+      })
+      if (item.configured) control(credentials,'清除 ' + item.label, async () => {
+        await call({ action:'chatCredential', field:name, value:null })
+        await reload()
+      })
+    }
+    const finds = section('鲸鱼最近逛到的内容')
+    for (const row of state.activity.finds) {
+      const card = el(finds,'div')
+      const a = el(card,'a',row.title)
+      a.href = row.url
+      a.target = '_blank'
+      a.rel = 'noopener noreferrer'
+      el(card,'p',row.description)
+    }
+    if (!state.activity.finds.length) el(finds,'small','开启后，重新载入可查看新发现。')
+    const activity = section('任务与回复记录')
+    for (const row of state.activity.jobs) el(activity,'small',labels[row.id] + ' · ' + new Date(row.at).toLocaleString() + ' · ' + row.status)
+    for (const row of state.activity.replies) el(activity,'small',labels[row.channel] + ' · ' + new Date(row.at).toLocaleString() + ' · ' + row.state)
+  }
+  const tabs = { '账号与连接': accounts, '人格与记忆': personality, '浏览与发言': browsing, '后台与聊天': background }
   function render() {
     nav.replaceChildren()
     page.replaceChildren()
