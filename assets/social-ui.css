@@ -155,3 +155,18 @@
 .whale-settings .sw-reading-choice { display: flex; align-items: baseline; gap: 7px; padding: 4px 0; }
 .whale-settings .sw-persona-signature { border-left: 3px solid var(--sw-line); padding-left: 10px; }
 .whale-settings .sw-persona-signature p { margin: 3px 0 0; color: var(--sw-ink); }
+.whale-settings .sw-task-config { width: 100%; padding: 8px 0; border-top: 1px solid var(--sw-line); }
+.whale-settings .sw-task-config > summary, .whale-settings .sw-journal summary { color: var(--sw-blue); cursor: pointer; }
+.whale-settings .sw-task-config > label { display: block; margin: 10px 0; }
+.whale-settings .sw-task-config select { display: block; margin-top: 4px; }
+.whale-settings .sw-task-switch { display: inline-flex; align-items: center; gap: 8px; }
+.whale-settings .sw-task-switch::after { content: '已关闭'; font-size: 11px; font-weight: 500; }
+.whale-settings .sw-task-switch[aria-pressed=true]::after { content: '已开启'; }
+.whale-settings .sw-task-switch::before { content: ''; width: 8px; height: 8px; border: 1px solid currentColor; border-radius: 50%; }
+.whale-settings .sw-task-switch[aria-pressed=true]::before { background: currentColor; }
+.whale-settings .sw-journal details { margin: 6px 0; padding: 10px 12px; border: 1px solid var(--sw-line); border-radius: 12px; background: var(--sw-card); }
+.whale-settings .sw-journal summary small { display: inline; }
+.whale-settings .sw-journal summary strong { display: block; margin-top: 2px; color: var(--sw-ink); }
+.whale-settings .sw-journal details[open] summary { padding-bottom: 6px; border-bottom: 1px solid var(--sw-line); }
+.whale-settings .sw-journal h5 { margin: 10px 0 2px; font-size: 14px; }
+.whale-settings .sw-journal p { margin: 6px 0; white-space: pre-wrap; }

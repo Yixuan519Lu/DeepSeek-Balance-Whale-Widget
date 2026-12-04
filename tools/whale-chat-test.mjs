@@ -37,8 +37,8 @@ function fixture(t, overrides = {}) {
 test('both settings surfaces share values, revisions and a single atomic pause action', async t => {
   const { say, settings, profile } = fixture(t)
   for (const [message, page] of [
-    ['帮我开启后台浏览', '后台与聊天'], ['开启 QQ 群自动回复', '后台与聊天'],
-    ['开启 B 站自动回复', '后台与聊天'], ['开启贴吧自动回复', '后台与聊天'],
+    ['帮我开启后台浏览', '后台任务'], ['开启 QQ 群自动回复', '后台任务'],
+    ['开启 B 站自动回复', '后台任务'], ['开启贴吧自动回复', '后台任务'],
     ['把名字改成阿鲸', '人格与记忆'], ['把语气改成保留 B 站 的空格', '人格与记忆'],
     ['把 B 站兴趣设为物理、科技', '浏览与发言'], ['关闭 B 站草稿', '浏览与发言'],
   ]) {
@@ -52,7 +52,7 @@ test('both settings surfaces share values, revisions and a single atomic pause a
   assert.match(before.persona.markdown, /## 称呼与语气\s+> 表达偏好：保留 B 站 的空格/)
   assert.deepEqual(before.platforms.bili, { interests: '物理、科技', drafts: false })
   assert.match((await say('查看设置')).data.text, /草稿关闭期间暂停接话/)
-  assert.equal((await say('暂停自动回复')).data.settingsPage, '后台与聊天')
+  assert.equal((await say('暂停自动回复')).data.settingsPage, '后台任务')
   const after = (await settings()).data.profile
   assert.deepEqual(after.activity, { roam: before.activity.roam, bili: 0, tieba: 0, qq: 0 })
   assert.ok(after.activity.roam)

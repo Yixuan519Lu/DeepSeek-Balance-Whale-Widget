@@ -400,9 +400,9 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
     const pkgSizeKb = Math.round(fs.statSync(tarball).size / 1024)
 
     for (const need of ['lib/index.js', 'lib/accounting.mjs', 'lib/social.mjs',
-      'lib/whale-persona.mjs', 'lib/reading-cleanup.mjs', 'lib/social-platforms.mjs', 'lib/whale-connections.mjs', 'lib/whale-profile.mjs',
+      'lib/whale-persona.mjs', 'lib/reading-cleanup.mjs', 'lib/reading-journal.mjs', 'lib/social-platforms.mjs', 'lib/whale-connections.mjs', 'lib/whale-profile.mjs',
       'lib/social-activity.mjs', 'lib/social-messages.mjs', 'lib/qq-messages.mjs', 'lib/qq-permissions.mjs', 'lib/qq-group-chat.mjs', 'lib/tieba-messages.mjs', 'lib/tieba-inbox.py',
-      'lib/settings-client.js', 'assets/social-settings.js', 'assets/social-ui.js', 'assets/whale-personality.js', 'assets/persona-markdown.js', 'SOUL.md', 'assets/social-ui.css', 'assets/social-browser.js',
+      'lib/settings-client.js', 'assets/social-settings.js', 'assets/social-ui.js', 'assets/whale-personality.js', 'assets/whale-activity.js', 'assets/persona-markdown.js', 'SOUL.md', 'assets/social-ui.css', 'assets/social-browser.js',
       'lib/whale-chat.mjs', 'assets/whale-chat.js', 'assets/roles/window-whale.png', 'assets/roles/whale-portrait.png',
       'icon.png', FRONT_FILE, 'package.json']) {
       if (!inPack.has(need)) problems.push('发布包里缺少 ' + need)

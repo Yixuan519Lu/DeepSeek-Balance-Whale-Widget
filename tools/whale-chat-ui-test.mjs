@@ -219,7 +219,7 @@ async function exercise() {
     card.open = true
     if (entry === '刷 B 站') {
       button(card, '陪鲸鱼看视频').click()
-      await wait('video reading from the Bilibili card', () => card.textContent.includes('已保存到观影手账'))
+      await wait('video reading from the Bilibili card', () => card.textContent.includes('已保存到浏览手账'))
     }
     card.querySelector('.sw-draft > summary').click()
     const draft = card.querySelector('textarea')
@@ -237,25 +237,35 @@ async function exercise() {
   menu.click()
   button(document.querySelector('.dshwv-menu-open'), '小鲸鱼设置').click()
   const fromSettings = await wait('open settings directly', () => document.querySelector('dialog[data-whale-settings][open]'))
-  const journal = await wait('settings loaded', () => button(fromSettings, '观影手账'))
+  const journal = await wait('settings loaded', () => button(fromSettings, '浏览手账'))
   journal.click()
   await wait('video notes in journal', () => fromSettings.textContent.includes('看到了星图'))
+  if (button(fromSettings,'自动逛贴吧和 B 站') || button(fromSettings,'保存作息与分享') || !fromSettings.textContent.includes('纸飞机')) throw Error('journal was mixed with task settings')
+  const {openSettings:openFromLink} = await import('/dsh-whale/social-settings.js')
+  openFromLink('观影手账','2020-01-01','BV1234567892')
+  await wait('legacy journal link selects day and item',()=>fromSettings.querySelector('details[data-item="bili/BV1234567892"][open]'))
+  openFromLink('后台与聊天')
+  await wait('legacy tasks link',()=>button(fromSettings,'自动逛贴吧和 B 站'))
+  if (fromSettings.querySelector('[data-item]') || fromSettings.querySelector('input[type=password]')) throw Error('task settings included content or credentials')
+  fromSettings.querySelector('.sw-task-config').open=true
   const ownerInput = () => [...fromSettings.querySelectorAll('label')].find(node=>node.textContent.includes('主人 B 站 UID')).querySelector('input')
   if (fromSettings.querySelector('select').value !== 'dm') throw Error('unexpected default sharing channel')
   ownerInput().value = '456'
   fromSettings.querySelector('select').value = 'at'
   button(fromSettings, '保存作息与分享').click()
   await wait('routine saved', () => fromSettings.querySelector('[role=status]').textContent === '已保存')
-  button(fromSettings, '后台与聊天').click()
-  button(fromSettings, '观影手账').click()
+  button(fromSettings,'账号与连接').click()
+  const biliAccount=[...fromSettings.querySelectorAll('section')].find(node=>node.textContent.includes('SESSDATA'))
+  if (!biliAccount?.textContent.includes('bili_jct') || !fromSettings.textContent.includes('AppSecret')) throw Error('credentials are not grouped by account')
+  button(fromSettings, '浏览手账').click()
+  button(fromSettings, '后台任务').click()
   if (ownerInput().value !== '456' || fromSettings.querySelector('select').value !== 'at') throw Error('sharing mode was lost')
-  button(fromSettings, '后台与聊天').click()
   button(fromSettings, '和鲸鱼聊天').click()
   await wait('same conversation from settings', () => chat.open && speakerIs('圆鲸') && log.textContent.includes('纸飞机'))
   await send('开启后台浏览', '已开启')
   button(chat, '小鲸鱼设置').click()
   if (chat.open || !fromSettings.open) throw Error('cannot return to the underlying settings')
-  await wait('chat change visible in underlying settings', () => button(fromSettings, '关闭 · 自动逛贴吧和 B 站'))
+  await wait('chat change visible in underlying settings', () => button(fromSettings,'自动逛贴吧和 B 站')?.getAttribute('aria-pressed')==='true')
   button(fromSettings, '和鲸鱼聊天').click()
   await wait('returned to chat', () => chat.open)
   await send('把名字改成小蓝', '我叫小蓝')
@@ -318,6 +328,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   })
   const life = {
     book: day => ({...activity.life.book(day),agenda:[]}),
+    schedule: day => ({day,rounds:activity.life.rounds(day),agenda:[]}),
     watch: async bvid => {
       assert.equal(bvid,'BV1234567890')
       const report={bvid,title:'星空',url:'https://www.bilibili.com/video/'+bvid+'/',summary:'介绍星图',diary:'看到了星图',reflection:'想多认识几颗星',
@@ -328,7 +339,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   }
   const settings = settingsHandler({ store: profile, activity, life, readBody, cleanReadings:readingCleanup(dir), accounts: connections({ resolve: async () => null }, async () => '') })
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
-    '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/persona-markdown.js':'persona-markdown.js', '/dsh-whale/social-browser.js': 'social-browser.js' }
+    '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/whale-activity.js':'whale-activity.js', '/dsh-whale/persona-markdown.js':'persona-markdown.js', '/dsh-whale/social-browser.js': 'social-browser.js' }
   const result = Promise.withResolvers()
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost').pathname
@@ -351,7 +362,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.setHeader('Content-Security-Policy', "default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
       return res.end('<div id="root"><textarea></textarea></div><script src="/dsh-whale/widget.js"></script><script>(' +
-        exercise.toString() + ')().then(()=> "OK", e=>String(e)).then(body=>fetch("/done",{method:"POST",body}))</script>')
+        exercise.toString() + ')().then(()=> "OK", e=>e.stack || String(e)).then(body=>fetch("/done",{method:"POST",body}))</script>')
     }
     res.setHeader('Content-Type', 'application/json')
     res.end('{}')

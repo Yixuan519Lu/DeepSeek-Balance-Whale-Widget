@@ -151,25 +151,7 @@ export function mountPersonality(page, {el, section, field, control, call, save,
   })
   module('阅读足迹',panel=>{
     const cleanPanel = state.personaEditor && section('清理浏览记录',panel)
-    const group = el(panel,'details')
-    el(group,'summary','最近读过的简介')
-    const list=el(group,'ol')
-    control(panel,'打开观影手账',openJournal)
-    function renderRecent(rows) {
-      list.replaceChildren()
-      for (const entry of rows) {
-        const row=el(list,'li')
-        const detail=el(row,'details')
-        el(detail,'summary',state.connections.platforms[entry.platform].label+' · '+entry.title)
-        if (entry.summary || entry.description) el(detail,'p',entry.summary || entry.description)
-        if (entry.opinion) el(detail,'p',entry.opinion)
-        if (entry.url) {
-          const link=el(detail,'a','查看原页 ↗')
-          link.href=entry.url; link.target='_blank'; link.rel='noopener noreferrer'
-        }
-      }
-    }
-    renderRecent(state.recent)
+    control(panel,'打开浏览手账',openJournal)
     if (cleanPanel) return mountReadingCleanup(cleanPanel, { el, field, control, call, status,
       refresh: async removedVideo => {
         if (removedVideo) {
@@ -178,10 +160,7 @@ export function mountPersonality(page, {el, section, field, control, call, save,
           memory.panel.replaceChildren()
         }
         const snapshot = await call()
-        state.recent = snapshot.recent
         state.learned = snapshot.learned
-        state.activity = snapshot.activity
-        renderRecent(state.recent)
       },
     })
   })

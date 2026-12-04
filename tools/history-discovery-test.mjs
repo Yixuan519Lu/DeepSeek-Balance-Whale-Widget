@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { activityStore } from '../lib/social-activity.mjs'
 import { profileStore } from '../lib/whale-profile.mjs'
 import { feedReader } from '../lib/social.mjs'
+import { readingJournal } from '../lib/reading-journal.mjs'
 import { readingInterests } from '../lib/reading-interests.mjs'
 import { contextLimits, conversationMessages, estimateTokens } from '../lib/chat-context.mjs'
 
@@ -50,6 +51,40 @@ test('private turns survive restart, page backwards, isolate browsers and dedupl
   await assert.rejects(send(42), { status: 409 })
   gate.resolve({ text: '完成' })
   await pending
+})
+
+test('the daily journal combines manual reads, discoveries, notes and delivery receipts by platform and ID', t => {
+  const {activity,profile,dir} = fixture(t)
+  const day = '2026-12-04', start = Date.parse(day+'T00:00:00+08:00')
+  const id = 'BV1234567890'
+  const video = {id,title:'纸飞机',url:'https://www.bilibili.com/video/'+id+'/',description:'飞行'}
+  profile.recordRead('bili',video,{summary:'手动摘要',opinion:'翅尖有意思'})
+  const db = new DatabaseSync(path.join(dir,'whale-social.sqlite'))
+  try {db.prepare('UPDATE reading SET at=?').run(start)} finally {db.close()}
+  activity.remember('bili',video,start+1)
+  const slot=day+'/0', token=activity.life.claim(slot,start+2,start+2)
+  activity.life.save({bvid:id,aid:'123',title:video.title,diary:'看懂了折法',marks:[{kind:'字幕'}],score:5,share:'有趣的实验'},
+    day,start+3,{slot,token,routine:{share:true,channel:'dm',owner:''},shareRevision:0})
+  activity.remember('tieba',{...video,id:'yesterday'},start-1)
+  activity.remember('tieba',{...video,id:'tomorrow'},start+86400000)
+  for (let i=0;i<32;i++) activity.remember('tieba',{...video,id:String(i)},start+4+i)
+  activity.rememberGroup({appId:'42',group:'test'},'tieba',{...video,title:'群内内容'},start)
+  const first=readingJournal(profile,activity,day)
+  assert.equal(first.items.length,30)
+  assert.equal(first.hasMore,true)
+  const last=readingJournal(profile,activity,day,{focus:id})
+  assert.equal(last.page,1)
+  assert.equal(last.hasMore,false)
+  const all=[...first.items,...last.items]
+  assert.equal(all.length,33)
+  const [row]=all.filter(r=>r.id===id)
+  assert.equal(row.summary,'手动摘要')
+  assert.equal(row.opinion,'翅尖有意思')
+  assert.equal(row.video.diary,'看懂了折法')
+  assert.equal(row.share.delivery,'widget')
+  assert.equal(row.share.status,'已收入挂件')
+  assert.doesNotMatch(JSON.stringify(all),/群内内容|yesterday|tomorrow/)
+  assert.equal(readingJournal(profile,activity,'2026-12-03').items[0].id,'yesterday')
 })
 
 test('model budgets keep the most recent complete turns before older pairs and reading extracts', () => {

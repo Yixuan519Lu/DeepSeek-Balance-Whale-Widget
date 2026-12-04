@@ -14091,7 +14091,7 @@ async function checkWhaleMail() {
     note.className = 'dshwv-whale-mail'; note.type = 'button'
     note.style.cssText = 'position:absolute;right:4px;bottom:62%;width:max-content;max-width:min(230px,85vw);border:1px solid #a9c6df;border-radius:14px;padding:8px 12px;background:#eef7ff;color:#24476a;box-shadow:0 3px 12px #27476622;cursor:pointer;pointer-events:auto'
     note.textContent = '鲸鱼想分享 · '+share.title
-    note.onclick = async function () { (await import('/dsh-whale/social-settings.js')).openSettings('观影手账',share.day); note.remove() }
+    note.onclick = async function () { (await import('/dsh-whale/social-settings.js')).openSettings('浏览手账',share.day,share.bvid); note.remove() }
     root.appendChild(note)
     setTimeout(function () { if (note.textContent === '鲸鱼想分享 · '+share.title) note.remove() },15000)
   } catch (err) {} finally { whaleMailBusy = false }
