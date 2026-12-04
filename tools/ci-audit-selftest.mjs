@@ -21,14 +21,15 @@ const WF = [
   'name: Workflow',
   'on:',
   '  push:',
-  '    branches: [main]',
+  '    branches: [whale-social]',
   '  pull_request:',
-  '    branches: [main]',
+  '    branches: [whale-social]',
   'jobs:',
   '  audit:',
   '    steps:',
   '      - run: node tools/z-layer-audit.mjs assets/whale-widget.js',
   '      - run: node --check lib/index.js',
+  '      - run: node tools/ci-audit.mjs',
   '      - run: grep -n "TestBox" lib/index.js lib/accounting.mjs assets/whale-widget.js',
   '',
 ].join('\n')
@@ -69,7 +70,6 @@ const BASE = {
   'lib/index.js': HOST,
   'assets/whale-widget.js': FRONT,
   '.github/workflows/ci.yml': WF,
-  '.github/workflows/publish.yml': WF,
   'tools/ci-audit.allowlist.json': JSON.stringify({
     allow: [{ key: 'assets/whale-widget.js :: toast.innerHTML = msg', why: '样本用：已知动态入口' }],
   }, null, 2),
@@ -200,15 +200,18 @@ check('⑤ 字面量后面还有尾随代码 → 必须绿（.catch(function(){�
 })
 
 // --- ④ 门禁一致性 ------------------------------------------------------------
-check('④ publish.yml 被摘掉语法检查 → 必红', () => {
+check('④ CI 缺少语法检查 → 必红', () => {
   const dir = writeFixture('c4-gate', {
-    '.github/workflows/publish.yml': WF.replace('      - run: node --check lib/index.js\n', ''),
+    '.github/workflows/ci.yml': WF.replace('      - run: node --check lib/index.js\n', ''),
   })
-  red(dir, '4', '发布前门禁少一项')
+  red(dir, '4', 'CI 缺少语法检查')
 })
 
-check('④ 两份 workflow 覆盖一致 → 必须绿', () => {
-  green(writeFixture('c4-ok'), '4', '两份 workflow 一致')
+check('④ CI 跳过打包检查 → 必红', () => {
+  const dir = writeFixture('c4-pack', {
+    '.github/workflows/ci.yml': WF.replace('node tools/ci-audit.mjs', 'node tools/ci-audit.mjs --no-pack'),
+  })
+  red(dir, '4', 'CI 跳过打包检查')
 })
 
 // --- 汇总 -------------------------------------------------------------------

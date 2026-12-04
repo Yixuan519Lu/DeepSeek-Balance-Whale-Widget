@@ -9,7 +9,7 @@
 //   ② 检查后端提供了所有前端调用的接口   —— 前端 fetch 了后端没注册的路径（两个巨石文件各改一半
 //                                            → 点了没反应、静默 404）
 //   ③ 检查打包后是否可以运行             —— 装出来的包里缺 assets/ 或 dsh.bundle.patch 指错文件（插件整包起不来）
-//   ④ 检查日常ci与发版ci流程是否一致     —— 只改了 ci.yml 忘了 publish.yml（发布路径上某个检查被悄悄摘掉）
+//   ④ 检查默认分支 CI 是否运行源码与安装包检查。
 //   ⑤ 检查页面动态内容是否写清来源       —— innerHTML 接了变量（issue #143；新增未转义入口要有人看见）
 //
 // 设计原则：
@@ -27,7 +27,7 @@
 // 配套文件：
 //   tools/ci-audit.allowlist.json   第 ⑤ 项的允许清单（仓库自己的文件，不是脚本里的常量）
 //   tools/ci-audit-selftest.mjs     本脚本的自检（先干净样本全绿，再逐项证明写坏必红）
-// 门禁挂载：.github/workflows/ci.yml 用 `--no-pack`（日常），publish.yml 用完整版（发布前）。
+// 默认分支的 .github/workflows/ci.yml 运行完整版，包含安装包检查。
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -442,32 +442,20 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
 })
 
 // ---------------------------------------------------------------------------
-// ④ 门禁一致性：日常检查(ci.yml) 与 发布前门禁(publish.yml) 必须覆盖同一组关键检查
+// ④ 默认分支 CI 检查源码与可安装的包。
 // ---------------------------------------------------------------------------
-run('4', '检查日常ci与发版ci流程是否一致', (problems, notes) => {
+run('4', '检查 CI 是否覆盖源码与打包审计', (problems, notes) => {
   const REQUIRED = [
     { name: '图层审计', re: /z-layer-audit\.mjs/ },
     { name: '语法检查', re: /node\s+--check\s+lib\/index\.js/ },
     { name: '开发机路径扫描', re: /TestBox/ },
+    { name: '完整打包审计', re: /^\s*(?:(?:-\s+)?run:\s*)?node tools\/ci-audit\.mjs\s*$/m },
   ]
-  const wf = (rel) => (has(rel) ? read(rel) : null)
-  const ciy = wf('.github/workflows/ci.yml')
-  const pub = wf('.github/workflows/publish.yml')
-  if (!ciy) problems.push('缺少 .github/workflows/ci.yml')
-  if (!pub) problems.push('缺少 .github/workflows/publish.yml')
+  const ciy = read('.github/workflows/ci.yml')
   for (const r of REQUIRED) {
-    if (ciy && !r.re.test(ciy)) problems.push('ci.yml 缺少「' + r.name + '」—— 日常 push/PR 挡不住这类问题')
-    if (pub && !r.re.test(pub)) problems.push('publish.yml 缺少「' + r.name + '」—— 审计不过也会发布')
+    if (!r.re.test(ciy)) problems.push('ci.yml 缺少「' + r.name + '」')
   }
-  if (ciy && pub) {
-    const ciHasAudit = /ci-audit\.mjs/.test(ciy)
-    const pubHasAudit = /ci-audit\.mjs/.test(pub)
-    if (ciHasAudit !== pubHasAudit) {
-      problems.push('ci-audit.mjs 只挂在一边（ci.yml=' + ciHasAudit + ' / publish.yml=' + pubHasAudit + '）—— 两处门禁必须同一份')
-    }
-    if (!ciHasAudit && !pubHasAudit) notes.push('提示：本脚本还没挂进任何 workflow（仅本地可跑）')
-  }
-  notes.push('两份 workflow 的关键检查覆盖一致')
+  notes.push('检查 .github/workflows/ci.yml 的源码与打包命令')
 })
 
 // ---------------------------------------------------------------------------
