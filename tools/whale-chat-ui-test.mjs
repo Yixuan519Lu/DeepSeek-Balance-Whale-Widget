@@ -53,25 +53,32 @@ async function exercise() {
   await wait('saved from settings', () => panel.querySelector('[role=status]').textContent === '已保存')
   button(panel, '关闭').click()
   await send('查看设置', '我叫圆鲸')
-  await send('QQ群 42 group1 授权 member1 可浏览', '已设为「可浏览」')
-  button(chat, '在「QQ 群权限」查看').click()
-  const permissions = await wait('QQ access settings', () => {
+  button(chat, '小鲸鱼设置').click()
+  const qqTab = await wait('settings tabs', () => button(document.querySelector('[data-whale-settings]') || document.body, 'QQ 群权限'))
+  qqTab.click()
+  const permissions = await wait('recent QQ contacts', () => {
     const panel = document.querySelector('[data-whale-settings]')
-    return panel && button(panel, '选取成员') && panel
+    return panel && panel.textContent.includes('鲸友') && panel
   })
   button(permissions, '选取成员').click()
   const select = permissions.querySelector('select')
-  if (select.value !== 'browse') throw Error('QQ role not shared with settings')
-  select.value = 'chat'
+  if (select.value !== 'chat' || select.querySelector('[value="browse"]')) throw Error('incorrect default QQ role')
+  select.value = 'owner'
   button(permissions, '保存成员权限').click()
-  await wait('changed QQ grant', () => permissions.textContent.includes('可聊天 · 机器人 42'))
+  await wait('owner saved', () => permissions.textContent.includes('主人 · 机器人 42'))
+  button(permissions, '选取成员').click()
+  if (permissions.querySelector('select').value !== 'owner') throw Error('owner not persisted')
+  permissions.querySelector('select').value = 'chat'
+  button(permissions, '保存成员权限').click()
+  await wait('member restored to chat', () => permissions.textContent.includes('可对话 · 机器人 42'))
   button(permissions, '关闭').click()
-  await send('QQ群 42 group1 查看权限', 'member1 · 可聊天')
+  await send('QQ群 42 group1 授权 member1 主人', '请在「小鲸鱼设置 → QQ 群权限」修改')
 }
 
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-chat-browser-'))
   const profile = profileStore(dir), activity = activityStore(dir)
+  activity.registerQQ({ appId: '42', group: 'group1', member: 'member1', at: Date.now() }, '鲸友')
   const readBody = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks).toString() }
   const chat = chatHandler({ profile, activity, readBody, resolveKey: async () => 'fixture',
     browse: async () => [{ id: '42', title: '纸飞机', description: '测试摘录', url: 'https://tieba.baidu.com/' }],

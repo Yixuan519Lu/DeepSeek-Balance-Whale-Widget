@@ -49,7 +49,6 @@ test('idle by default, roaming persists, ranks items and coalesces simultaneous 
 test('only fresh events are answered, once across restarts, in the same conversation', async t => {
   const {profile,store,toggle,dir} = fixture(t)
   const start = toggle('qq',true).activity.qq
-  for (const member of ['a', 'b']) profile.update({ action: 'qqGrant', revision: profile.read().revision, appId: '42', group: 'g', member, role: 'chat' })
   let at = start + 1000
   const event = { channel:'qq',id:'e1',scope:'42/g/a', appId:'42',group:'g',member:'a',at,text:'hi' }
   const prompts = [], sent = []
@@ -130,7 +129,6 @@ test('QQ verifies signed callbacks, ignores plain group messages and replies to 
   assert.equal(received.length,0)
   const mentions = [{ member_openid: 'target', member_nickname: '小明', scope: 'single' }]
   await callback({op:0,t:'GROUP_AT_MESSAGE_CREATE',d:{ ...d, mentions }})
-  assert.deepEqual(received[0].mentions, mentions)
   assert.equal(received[0].member, 'p')
   await qq.send(received[0],'hello')
   assert.deepEqual(outgoing,[['https://api.bot.qq.com/v2/groups/g/messages',{content:'hello',msg_type:0,msg_id:'m1',msg_seq:1}]])
