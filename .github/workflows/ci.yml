@@ -37,7 +37,7 @@ jobs:
         run: node tools/ci-audit-selftest.mjs
       - name: Test browsing, accounts and persona
         run: |
-          node --test tools/*-test.mjs
+          DSHW_TEST_CHROME=google-chrome node --test tools/*-test.mjs
           python3 tools/tieba-inbox-test.py
       - name: Verify Tieba adapter with the published codecs
         run: |

@@ -16,9 +16,9 @@ function el(parent, tag, text) {
   return node
 }
 
-export function mountSettings(root) {
+export function mountSettings(root, initialTab = '账号与连接') {
   const lifetime = new AbortController()
-  let current = '账号与连接'
+  let current = initialTab
   let state
   const verified = new Map()
   root.classList.add('whale-settings')
@@ -151,6 +151,10 @@ export function mountSettings(root) {
         render()
       })
     }
+    control(group, '暂停全部自动回复', async () => {
+      await save({ action: 'pauseReplies' })
+      render()
+    })
     const credentials = section('自动回复连接')
     el(credentials,'small','B 站使用已绑定账号的 SESSDATA 和同账号的 bili_jct。QQ群需在 QQ 开放平台配置消息回调。')
     el(credentials,'small',state.qqStatus)
@@ -203,7 +207,7 @@ export function mountSettings(root) {
   return () => { lifetime.abort(); root.replaceChildren() }
 }
 
-export function openSettings() {
+export function openSettings(initialTab) {
   const existing = document.querySelector('dialog[data-whale-settings]')
   if (existing) { existing.focus(); return }
   const dialog = el(document.body, 'dialog')
@@ -215,7 +219,7 @@ export function openSettings() {
   close.style.float = 'right'
   close.onclick = () => dialog.close()
   el(dialog, 'h3', '小鲸鱼设置')
-  const dispose = mountSettings(el(dialog, 'div'))
+  const dispose = mountSettings(el(dialog, 'div'), initialTab)
   dialog.addEventListener('close', () => { dispose(); dialog.remove() }, { once: true })
   dialog.showModal()
 }

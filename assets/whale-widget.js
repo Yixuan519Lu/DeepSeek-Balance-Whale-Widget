@@ -2240,6 +2240,22 @@ var socialDrafts = new Map()
   socialRow.appendChild(button)
 })
 menuBox.appendChild(socialRow)
+var whaleChatRow = menuRow()
+var whaleChatButton = document.createElement('button')
+whaleChatButton.type = 'button'
+whaleChatButton.className = 'dshwv-usage-more'
+whaleChatButton.style.flex = '1'
+whaleChatButton.textContent = '和鲸鱼聊天'
+whaleChatButton.onclick = async function () {
+  try {
+    var chat = await import('/dsh-whale/chat.js')
+    closeMenu()
+    chat.openChat()
+    whaleChatButton.textContent = '和鲸鱼聊天'
+  } catch { whaleChatButton.textContent = '聊天加载失败，点击重试' }
+}
+whaleChatRow.appendChild(whaleChatButton)
+menuBox.appendChild(whaleChatRow)
 var socialSettingsButton = document.createElement('button')
 socialSettingsButton.type = 'button'
 socialSettingsButton.className = 'dshwv-usage-more'
@@ -21837,7 +21853,7 @@ function buildHitClipPath() {
   }
 }
 function isWhaleHit(e) {
-  if (e.target?.closest?.('dialog[data-whale-settings],dialog[data-whale-browser],.whale-settings')) return false
+  if (e.target?.closest?.('dialog[data-whale-settings],dialog[data-whale-browser],dialog[data-whale-chat],.whale-settings')) return false
   // 命中图未就绪/失败时：绝不默认“全屏都是鲸鱼”。
   // 加载中 → 返回 false（不拦截页面）；加载失败 → 退回图像矩形区域，仅挂件区域可拖。
   if (!hitCanvas || !hitReady) {

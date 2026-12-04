@@ -402,7 +402,7 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
     for (const need of ['lib/index.js', 'lib/accounting.mjs', 'lib/social.mjs',
       'lib/social-platforms.mjs', 'lib/whale-connections.mjs', 'lib/whale-profile.mjs',
       'lib/social-activity.mjs', 'lib/social-messages.mjs', 'lib/qq-messages.mjs', 'lib/tieba-messages.mjs', 'lib/tieba-inbox.py',
-      'lib/settings-client.js', 'assets/social-settings.js', FRONT_FILE, 'package.json']) {
+      'lib/settings-client.js', 'assets/social-settings.js', 'lib/whale-chat.mjs', 'assets/whale-chat.js', FRONT_FILE, 'package.json']) {
       if (!inPack.has(need)) problems.push('发布包里缺少 ' + need)
     }
     if (patch) {
