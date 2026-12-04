@@ -17,6 +17,8 @@ export function mountSettings(root, initialTab = '账号与连接') {
   let current = initialTab
   let state
   let recordsView
+  let settingsChanged = false
+  let updateSwitches
   const verified = new Map()
   root.classList.add('whale-settings')
   const nav = el(root, 'nav')
@@ -45,9 +47,25 @@ export function mountSettings(root, initialTab = '账号与连接') {
     return input
   }
   const call = (body) => settingsRequest(settingsUrl, body, lifetime.signal)
+  document.addEventListener('dsh-whale:chat-settings-saved', async () => {
+    settingsChanged = true
+    const update = updateSwitches
+    if (!update) return
+    try {
+      const { profile } = await call()
+      if (update !== updateSwitches || lifetime.signal.aborted || profile.revision < state.profile.revision) return
+      state.profile = profile
+      update()
+    } catch (err) { if (!lifetime.signal.aborted) status.textContent = err.message }
+  }, { signal: lifetime.signal })
   async function save(change) {
     const result = await call({ ...change, revision: state.profile.revision })
     state.profile = result.profile
+    if (change.action === 'persona') {
+      document.dispatchEvent(new CustomEvent('dsh-whale:speaker', {
+        detail: { name: result.profile.persona.name, revision: result.profile.revision },
+      }))
+    }
     status.textContent = '已保存'
   }
   function section(name) {
@@ -126,16 +144,26 @@ export function mountSettings(root, initialTab = '账号与连接') {
     }
   }
   function background() {
+    control(page, '和鲸鱼聊天', async () => {
+      const { openChat } = await import('/dsh-whale/chat.js')
+      if (document.querySelector('dialog[data-whale-chat][open]')) root.closest('dialog[data-whale-settings]')?.close()
+      openChat()
+    }).className = 'sw-open-chat'
     const group = section('后台任务')
     el(group,'small','浏览每 30 分钟检查两个公开榜单。自动回复会把对方的消息交给 DeepSeek，并以绑定账号公开发送。')
     const labels = { roam:'自动逛贴吧和 B 站', tieba:'贴吧收到回复或 @ 时接话', bili:'B 站视频评论收到回复或 @ 时接话', qq:'QQ群友 @ 机器人时接话' }
-    for (const [channel,label] of Object.entries(labels)) {
-      const enabled = Boolean(state.profile.activity[channel])
-      control(group, (enabled ? '关闭 · ' : '开启 · ') + label, async () => {
-        await save({ action:'activity', channel, enabled:!enabled })
-        render()
+    const switches = new Map()
+    for (const channel of Object.keys(labels)) {
+      const btn = control(group, '', async () => {
+        await save({ action:'activity', channel, enabled:!state.profile.activity[channel] })
+        updateSwitches?.()
       })
+      switches.set(channel, btn)
     }
+    updateSwitches = () => {
+      for (const [channel, btn] of switches) btn.textContent = (state.profile.activity[channel] ? '关闭 · ' : '开启 · ') + labels[channel]
+    }
+    updateSwitches()
     control(group, '暂停全部自动回复', async () => {
       await save({ action: 'pauseReplies' })
       render()
@@ -220,17 +248,25 @@ export function mountSettings(root, initialTab = '账号与连接') {
     'QQ 群权限': () => qqPermissions().catch(err => { if (!lifetime.signal.aborted && current === 'QQ 群权限') status.textContent = err.message }) }
   function render() {
     recordsView = null
+    updateSwitches = null
     nav.replaceChildren()
     page.replaceChildren()
     for (const tab of Object.keys(tabs)) {
-      const btn = control(nav, tab, () => { current = tab; render() })
+      const btn = control(nav, tab, () => {
+        current = tab
+        if (settingsChanged) return reload()
+        render()
+      })
       btn.setAttribute('aria-pressed', String(tab === current))
     }
     tabs[current]()
   }
   async function reload() {
-    state = await call()
+    const next = await call()
     if (lifetime.signal.aborted) return
+    if (state && next.profile.revision < state.profile.revision) next.profile = state.profile
+    state = next
+    settingsChanged = false
     verified.clear()
     status.textContent = ''
     render()
@@ -253,11 +289,16 @@ export function mountSettings(root, initialTab = '账号与连接') {
 
 export function openSettings(initialTab) {
   const existing = document.querySelector('dialog[data-whale-settings]')
-  if (existing) { existing.focus(); return }
-  const { dialog } = whaleDialog('whaleSettings', '小鲸鱼设置')
+  if (existing?.open) {
+    const tab = [...existing.querySelectorAll('nav button')].find(btn => btn.textContent === initialTab)
+    if (tab && tab.getAttribute('aria-pressed') !== 'true') tab.click()
+    existing.focus()
+    return
+  }
+  const { dialog, show } = whaleDialog('whaleSettings', '小鲸鱼设置')
   const scroll = el(dialog, 'div')
   scroll.className = 'sw-scroll'
   const dispose = mountSettings(scroll, initialTab)
   dialog.addEventListener('close', () => { dispose(); dialog.remove() }, { once: true })
-  dialog.showModal()
+  show()
 }

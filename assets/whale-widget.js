@@ -567,7 +567,8 @@ var css = [
   'html [class*="dshwv-"],html [class*="dshwv-"] *{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}',
   '.dshwv-root.dshwv-left{transform:scaleX(-1)}',
   '.dshwv-root.dshwv-dragging{cursor:grabbing;transition:none}',
-  '.dshwv-body{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:50% 100%;transition:transform .22s cubic-bezier(.34,1.56,.64,1)}',
+  '.dshwv-body{position:absolute;left:0;top:0;width:100%;height:100%}',
+  '.dshwv-body,.sw-dialog .sw-mark{transform-origin:50% 100%;transition:transform .22s cubic-bezier(.34,1.56,.64,1)}',
   // v757（issue #147）：`.dshwv-img` 由 `pointer-events:none` 改为 `auto` —— 鲸鱼身体**自己接指针事件**。
   // 原来靠"主文档监听 + isWhaleHit()"判定命中，而指针落在 `<iframe>`（如右侧栏 HTML 预览）上时
   // 事件直接进入 iframe 自己的文档，主文档收不到 ⇒ 鲸鱼身体失联（点不动、拖不动，只有 ☰ 能用）。
@@ -19862,16 +19863,24 @@ function pressDown() {
   if (pressOn === false) return
   playPress()
 }
-function pressUp() {
-  if (performance.now() - pressVisualStartedAt < PRESS_VISUAL_TAP_MS) {
-    var previousTransition = body.style.transition
-    body.style.transition = 'none'
-    body.style.transform = SQUISH
+function releasePressVisual(target, quickTap) {
+  if (quickTap) {
+    var previousTransition = target.style.transition
+    target.style.transition = 'none'
+    target.style.transform = SQUISH
     // 提交压扁样式，让同帧松手也能从这里启动原有 CSS 回弹过渡。
-    void body.offsetWidth
-    body.style.transition = previousTransition
+    void target.offsetWidth
+    target.style.transition = previousTransition
   }
-  body.style.transform = 'scaleY(1) scaleX(1)'
+  target.style.transform = 'scaleY(1) scaleX(1)'
+}
+document.addEventListener('dsh-whale:pet', function (event) {
+  if (!event.target.matches?.('.sw-dialog .sw-mark') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  releasePressVisual(event.target, true)
+  if (!drag?.active) releasePressVisual(body, true)
+})
+function pressUp() {
+  releasePressVisual(body, performance.now() - pressVisualStartedAt < PRESS_VISUAL_TAP_MS)
   pressing = false
   // v868：静音按压时松开音也不响（顺手把 releasePlayed 标记收干净，避免下次误触发）
   if (pressOn === false) {
@@ -21818,6 +21827,7 @@ document.addEventListener('contextmenu', onDocContextMenu, true)
 // 桌面鼠标不产生 touch 事件,原有 pointerdown/move/up 逻辑与透明区穿透完全不受影响。
 function widgetUiHit(target) {
   if (!target || !target.closest) return false
+  if (target.closest('.sw-dialog,.whale-settings')) return true
   return !!(target.closest('.dshwv-pop') || target.closest('.dshwv-menu') || target.closest('.dshwv-menu-btn') ||
     target.closest('.dshwv-rolelist') || target.closest('.dshwv-audiolist') || target.closest('.dshwv-cropmask') ||
     target.closest('.dshwv-confirmmask') || target.closest('.dshwv-audiomask') || target.closest('.dshwv-snapmask') ||

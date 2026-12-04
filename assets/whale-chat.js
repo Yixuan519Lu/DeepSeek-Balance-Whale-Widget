@@ -2,15 +2,21 @@ import { settingsRequest, openSettings } from '/dsh-whale/social-settings.js'
 import { el as add, button, whaleDialog } from '/dsh-whale/social-ui.js'
 
 // One conversation per tab. Closing the modal leaves pending results and recent turns available on reopen.
+let conversation
+document.addEventListener('dsh-whale:speaker', event => conversation?.updateName(event.detail))
+
 export function openChat() {
-  const existing = document.querySelector('dialog[data-whale-chat]')
-  if (existing) {
-    if (!existing.open) existing.showModal()
-    existing.querySelector('textarea').focus()
-    return
+  if (!conversation?.dialog.isConnected) conversation = createConversation()
+  conversation.open()
+}
+
+function createConversation() {
+  const { dialog, header: heading, react, show } = whaleDialog('whaleChat', '和鲸鱼聊天')
+  function showSettings(tab) {
+    if (document.querySelector('dialog[data-whale-settings][open]')) dialog.close()
+    openSettings(tab)
   }
-  const { dialog, header: heading } = whaleDialog('whaleChat', '和鲸鱼聊天')
-  button(heading, '小鲸鱼设置', () => openSettings())
+  button(heading, '小鲸鱼设置', () => showSettings())
   const log = add(dialog, 'div')
   log.className = 'sw-chat-log'
   log.setAttribute('role', 'log')
@@ -34,35 +40,55 @@ export function openChat() {
   send.className = 'sw-primary'
 
   const history = []
-  function display(label, content) {
+  let speakerName = ''
+  let revision = -1
+  function updateName(speaker) {
+    if (!speaker?.name || speaker.revision < revision) return
+    revision = speaker.revision
+    speakerName = speaker.name
+    for (const label of log.querySelectorAll('.sw-speaker')) label.textContent = speakerName
+  }
+  async function readName() {
+    try { updateName(await settingsRequest('/dsh-whale/social-settings.json?view=speaker')) }
+    catch { if (!speakerName) updateName({ name: '小鲸鱼', revision: -1 }) }
+  }
+  function display(speaker, content) {
     const row = add(log, 'article')
-    row.dataset.speaker = label === '我' ? 'user' : 'whale'
-    add(row, 'strong', label)
-    add(row, 'p', content)
+    row.dataset.speaker = speaker
+    if (speaker === 'whale') add(row, 'span', speakerName).className = 'sw-speaker'
+    else row.setAttribute('aria-label', '你的消息')
+    const bubble = add(row, 'div')
+    bubble.className = 'sw-bubble'
+    add(bubble, 'p', content)
     while (log.childElementCount > 24) log.firstElementChild.remove()
     log.scrollTop = log.scrollHeight
     return row
   }
-  display('鲸鱼', '想逛哪里？也可以问我今天读到了什么。')
+  display('whale', '想逛哪里？也可以问我今天读到了什么。')
   async function submit(message, fromInput = false) {
     if (send.disabled || !message) return
     send.disabled = true
     input.readOnly = true
     for (const shortcut of shortcuts.children) shortcut.disabled = true
-    const userRow = display('我', message)
+    const userRow = display('user', message)
+    react()
     if (fromInput) input.value = ''
-    status.textContent = '鲸鱼正在回应…'
+    status.textContent = '正在回复…'
     try {
       const answer = await settingsRequest('/dsh-whale/chat.json', { message, history })
-      const row = display('鲸鱼', answer.text)
+      if (answer.settingsPage && !answer.localOnly && !answer.omitFromHistory) {
+        document.dispatchEvent(new Event('dsh-whale:chat-settings-saved'))
+      }
+      if (answer.settingsPage === '人格与记忆') readName()
+      const bubble = display('whale', answer.text).querySelector('.sw-bubble')
       for (const source of answer.sources || []) {
-        const link = add(row, 'a', '查看原页 · ' + source.title)
+        const link = add(bubble, 'a', '查看原页 · ' + source.title)
         link.href = source.url
         link.target = '_blank'
         link.rel = 'noopener noreferrer'
       }
-      if (answer.settingsPage) button(row, '在「' + answer.settingsPage + '」查看', () => openSettings(answer.settingsPage))
-      for (const suggestion of answer.suggestions || []) button(row, suggestion, () => submit(suggestion))
+      if (answer.settingsPage) button(bubble, '在「' + answer.settingsPage + '」查看', () => showSettings(answer.settingsPage))
+      for (const suggestion of answer.suggestions || []) button(bubble, suggestion, () => submit(suggestion))
       log.scrollTop = log.scrollHeight
       if (answer.omitFromHistory) userRow.querySelector('p').textContent = '账号与连接'
       else if (!answer.localOnly) {
@@ -78,7 +104,7 @@ export function openChat() {
       input.readOnly = false
       send.disabled = false
       for (const shortcut of shortcuts.children) shortcut.disabled = false
-      if (dialog.open) input.focus()
+      if (dialog.matches(':modal') && !document.querySelector('dialog[data-whale-settings]:modal:focus-within')) input.focus()
     }
   }
   for (const question of ['今天逛了什么？', '去逛贴吧', '刷 B 站', '可以改哪些设置？']) {
@@ -91,6 +117,10 @@ export function openChat() {
       form.requestSubmit()
     }
   }
-  dialog.showModal()
-  input.focus()
+  function open() {
+    show()
+    input.focus()
+    readName()
+  }
+  return { dialog, updateName, open }
 }

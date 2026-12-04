@@ -29,12 +29,19 @@ export function whaleDialog(kind, title) {
   dialog.setAttribute('aria-label', title)
   const header = el(dialog, 'header')
   header.className = 'sw-header'
-  const mark = el(header, 'img')
+  const pet = el(header, 'button')
+  pet.type = 'button'
+  pet.className = 'sw-pet'
+  pet.setAttribute('aria-label', '摸摸鲸鱼')
+  pet.title = '摸摸鲸鱼'
+  const mark = el(pet, 'img')
   mark.className = 'sw-mark'
   mark.src = '/dsh-whale/avatar.png'
   mark.alt = ''
   mark.width = 42
   mark.height = 42
+  const react = () => mark.dispatchEvent(new Event('dsh-whale:pet', { bubbles: true }))
+  pet.onclick = react
   el(header, 'h2', title)
 
   // Native dialog backdrops target the dialog itself. Both ends of the
@@ -57,7 +64,11 @@ export function whaleDialog(kind, title) {
     if (backdropPointer != null && outside(event)) dialog.close()
     backdropPointer = null
   })
-  return { dialog, header }
+  function show() {
+    if (!dialog.open) dialog.showModal()
+    react()
+  }
+  return { dialog, header, react, show }
 }
 
 // Check the host when visible. Returning from a background tab checks immediately.

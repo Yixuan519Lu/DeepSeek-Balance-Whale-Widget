@@ -4,7 +4,7 @@ import { settingsRequest } from '/dsh-whale/social-settings.js'
 const drafts = new Map()
 
 export function openSocialBrowser(platform) {
-  const { dialog } = whaleDialog('whaleBrowser', platform === 'tieba' ? '贴吧热议话题' : 'B 站热门视频')
+  const { dialog, react, show } = whaleDialog('whaleBrowser', platform === 'tieba' ? '贴吧热议话题' : 'B 站热门视频')
   const scroll = el(dialog, 'div')
   scroll.className = 'sw-scroll'
   const status = el(scroll, 'p', '正在读取榜单…')
@@ -27,7 +27,10 @@ export function openSocialBrowser(platform) {
     actions.className = 'sw-actions'
     const result = el(body, 'p')
     result.setAttribute('role', 'status')
-    const call = (action, params) => settingsRequest(endpoint, { id: item.id, action, ...params }, signal)
+    function call(action, params) {
+      react()
+      return settingsRequest(endpoint, { id: item.id, action, ...params }, signal)
+    }
     function actionButton(parent, label, run) {
       const btn = button(parent, label, async () => {
         btn.disabled = true
@@ -160,7 +163,7 @@ export function openSocialBrowser(platform) {
     finally { loading = false }
   }
   dialog.addEventListener('close', () => { controller.abort(); dialog.remove() }, { once: true })
-  dialog.showModal()
+  show()
   sync()
   watchSnapshots(sync, signal)
 }

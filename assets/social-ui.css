@@ -51,7 +51,8 @@
     linear-gradient(115deg, #114671, #17669a 65%, #218696);
 }
 .sw-header h2 { flex: 1; color: inherit; font: 700 19px/1.35 system-ui, sans-serif; margin: 0; }
-.sw-mark { flex: none; width: 42px; height: 42px; object-fit: contain; border-radius: 13px; background: #d6efff; }
+.sw-mark { display: block; width: 42px; height: 42px; object-fit: contain; border-radius: 13px; background: #d6efff; }
+.sw-dialog .sw-header .sw-pet { flex: none; padding: 0; border: 0; border-radius: 13px; background: transparent; }
 :is(.sw-dialog,.whale-settings) button, .sw-actions a, .whale-settings section > a {
   appearance: none; width: auto; min-height: 34px; margin: 0;
   padding: 6px 12px; border: 1px solid var(--sw-line); border-radius: 10px;
@@ -112,15 +113,19 @@
 }
 .sw-dialog[data-whale-chat] { height: min(590px, 82dvh); }
 .sw-chat-log article {
-  flex: none; max-width: 85%; padding: 9px 13px; border: 1px solid var(--sw-line);
+  flex: none; max-width: 85%; min-width: 0; align-self: flex-start; overflow-wrap: anywhere;
+}
+.sw-chat-log .sw-speaker { display: block; margin: 0 0 3px 4px; font-size: 12px; font-weight: 600; color: var(--sw-muted); }
+.sw-speaker:empty { display: none; }
+.sw-bubble {
+  padding: 9px 13px; border: 1px solid var(--sw-line);
   border-radius: 15px 15px 15px 4px; background: var(--sw-card); overflow-wrap: anywhere;
 }
-.sw-chat-log article[data-speaker=user] {
-  align-self: flex-end; border-color: transparent; border-radius: 15px 15px 4px;
+.sw-chat-log article[data-speaker=user] { align-self: flex-end; }
+.sw-chat-log [data-speaker=user] .sw-bubble {
+  border-color: transparent; border-radius: 15px 15px 4px;
   background: var(--sw-accent); color: var(--sw-on-accent);
 }
-.sw-chat-log strong { display: block; font-size: 11px; color: var(--sw-muted); }
-.sw-chat-log [data-speaker=user] strong { color: #e1f2ff; }
 .sw-chat-log p { margin: 1px 0; white-space: pre-wrap; }
 .sw-chat-log a { display: block; margin-top: 6px; }
 .sw-chat-log button { margin: 6px 4px 0 0; }
@@ -133,6 +138,7 @@
 .whale-settings { width: 100%; max-width: 720px; overflow-wrap: anywhere; }
 .whale-settings nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .whale-settings nav button { border-radius: 18px; }
+.whale-settings .sw-open-chat { margin-bottom: 10px; }
 .whale-settings section { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 14px; }
 .whale-settings h4, .whale-settings label, .whale-settings small, .whale-settings section > div { width: 100%; margin: 0; }
 .whale-settings h4 { color: var(--sw-ink); font-size: 15px; }
