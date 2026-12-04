@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { profileStore } from '../lib/whale-profile.mjs'
 import { socialHandler } from '../lib/social.mjs'
@@ -20,6 +21,25 @@ async function call(handler, url, method, body) {
   return { status, data }
 }
 const readBody = req => req.body
+
+test('legacy profiles inherit the shipped Markdown and retain edits across old clients, conflicts and restarts', t => {
+  const { store, dir } = createStore(t)
+  const template = fs.readFileSync(new URL('../SOUL.md',import.meta.url),'utf8').replace(/\r\n/g,'\n').trim()
+  assert.equal(store.read().persona.markdown, template)
+  assert.match(template, /## 称呼与语气[\s\S]+## 性格与日常[\s\S]+## 浏览与分享[\s\S]+## 工作原则/)
+  const old = store.update({action:'persona',revision:0,name:'我的鲸鱼',voice:'保留原来的语气'})
+  delete old.persona.markdown
+  const db = new DatabaseSync(path.join(dir,'whale-social.sqlite'))
+  try { db.prepare('UPDATE profile SET data=? WHERE id=1').run(JSON.stringify(old)) } finally { db.close() }
+  assert.deepEqual(store.read().persona,{...old.persona,markdown:template})
+  const data = {action:'personaDocument',revision:old.revision,...old.persona,markdown:'# 自己的鲸鱼\n\n先观察星图。'}
+  const edited = store.update(data)
+  assert.throws(()=>store.update({...data, markdown:'过期'}, 'qq'),{status:403})
+  assert.throws(()=>store.update({...data, markdown:'过期'}),{status:409})
+  assert.throws(()=>store.update({...data, revision:edited.revision, markdown:'字'.repeat(3001)}),{status:400})
+  store.update({action:'persona',revision:edited.revision,name:'新昵称',voice:''})
+  assert.deepEqual(profileStore(dir).read().persona,{name:'新昵称',voice:'',markdown:data.markdown})
+})
 
 test('persistent settings, scoped rules, conflicts and revocation', t => {
   const { store, dir } = createStore(t)
@@ -64,6 +84,7 @@ test('persona, style and read history stay out of summaries; public drafts are s
   await run('POST', { id: 'BV1234567891', action: 'opinion' })
   assert.match(prompts.at(-1)[1].content, /上期教程/)
   await run('POST', { id: 'BV1234567891', action: 'draft' })
+  assert.match(prompts.at(-1)[0].content, /铁盆盛白米饭/)
   assert.match(prompts.at(-1)[0].content, /B站偏好/)
   assert.doesNotMatch(JSON.stringify(prompts.at(-1)), /贴吧偏好|上期教程/)
   await run('POST', { id: 'BV1234567891', action: 'suggest', before: '这个真好呀', after: '这个动作收尾很干净' })

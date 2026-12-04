@@ -29,6 +29,7 @@ test('daily signature uses persona and recent readings once per Beijing day acro
   let time = Date.now(), key = '', calls = 0, fail = false
   profile.update({ action: 'persona', name: '阿鲸', voice: '简短俏皮', revision: 0 })
   profile.update({ action: 'remember', platform: 'bili', rule: '喜欢用拟声词', source: '草稿' })
+  profile.update({action:'signatureStyle',value:'留意风的声音',revision:profile.read().revision})
   const item = { id: '42', title: '纸飞机', description: '沿着海风滑翔', author: '鲸友', url: 'https://example.com/' }
   profile.recordRead('bili', item)
   time = Date.now()
@@ -39,7 +40,10 @@ test('daily signature uses persona and recent readings once per Beijing day acro
     if (fail) return new Response('', { status: 502 })
     const material = JSON.parse(JSON.parse(body).messages[1].content)
     assert.equal(material.persona.voice, '简短俏皮')
-    assert.deepEqual(material.style, ['喜欢用拟声词'])
+    assert.match(material.persona.markdown, /铁盆盛白米饭/)
+    assert.equal(material.signatureStyle, '留意风的声音')
+    assert.ok(!JSON.stringify(material).includes('喜欢用拟声词'))
+    assert.deepEqual(material.previous, [])
     assert.deepEqual(material.reading, [{ title: '纸飞机', excerpt: '沿着海风滑翔' }])
     return Response.json({ choices: [{ message: { content: '“纸飞机顺着海风飞。”' } }] })
   } }

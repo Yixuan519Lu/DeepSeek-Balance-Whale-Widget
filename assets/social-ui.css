@@ -148,3 +148,8 @@
   .sw-dialog .sw-header { padding: 11px 14px; }
   .sw-scroll, .sw-chat-thread, .sw-compose { padding: 10px 12px; }
 }
+.whale-settings .sw-persona-nav { gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--sw-line); }
+.whale-settings .sw-persona-nav button { padding: 4px 10px; font-size: 13px; }
+.whale-settings .sw-persona-nav button[aria-pressed=true] { background: var(--sw-accent); color: var(--sw-on-accent); }
+.whale-settings section > article { width: 100%; padding: 8px 0; border-top: 1px solid var(--sw-line); }
+.whale-settings .sw-reading-choice { display: flex; align-items: baseline; gap: 7px; padding: 4px 0; }

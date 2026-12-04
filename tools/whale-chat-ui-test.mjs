@@ -9,6 +9,7 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chatHandler } from '../lib/whale-chat.mjs'
 import { completion, fixtureReply } from './chat-model-fixture.mjs'
+import { readingCleanup } from '../lib/reading-cleanup.mjs'
 import { connections, settingsHandler } from '../lib/whale-connections.mjs'
 import { profileStore } from '../lib/whale-profile.mjs'
 import { activityStore } from '../lib/social-activity.mjs'
@@ -149,6 +150,33 @@ async function exercise() {
   if (settings.value !== '阿鲸') throw Error('chat → settings')
   settings.value = '圆鲸'
   const panel = settings.closest('dialog')
+  const saved = () => panel.querySelector('[role=status]').textContent === '已保存'
+  button(panel,'保存身份资料').click()
+  await wait('save identity',saved)
+  async function core(dialog) {
+    button(dialog,'核心人设').click()
+    const area = await wait('Markdown editor',()=>[...dialog.querySelectorAll('label')].find(n=>n.textContent.includes('人设正文'))?.querySelector('textarea'))
+    const select=area.closest('section').querySelector('select')
+    select.value='all'; select.dispatchEvent(new Event('change'))
+    return area
+  }
+  const personaText = await core(panel)
+  if (!personaText.value.includes('## 工作原则')) throw Error('missing packaged Markdown')
+  const picker=personaText.closest('section').querySelector('select')
+  picker.value='3'; picker.dispatchEvent(new Event('change'))
+  personaText.value+='先核对版本。'; personaText.dispatchEvent(new Event('input'))
+  picker.value='all'; picker.dispatchEvent(new Event('change'))
+  if (!personaText.value.includes('先核对版本。') || !personaText.value.includes('铁盆盛白米饭')) throw Error('section edit lost data')
+  button(panel,'平台习惯').click()
+  const recordedStyle = await wait('platform rules',()=>[...panel.querySelectorAll('section')].find(s=>s.querySelector('h4')?.textContent==='已确认的风格记忆'))
+  button(recordedStyle, '加入公开人设草稿').click()
+  await wait('style in persona draft', () => personaText.value.includes('先写看到的细节'))
+  button(panel,'长期心得').click()
+  const interests = await wait('confirmed viewing interest', () => [...panel.querySelectorAll('section')].find(s=>s.textContent.includes('星图 · 2 条观影记录')))
+  button(interests, '将主题加入公开人设草稿').click()
+  await wait('interest in persona draft', () => personaText.value.includes('最近常留意「星图」'))
+  const stored = await (await fetch('/dsh-whale/social-settings.json')).json()
+  if (stored.profile.persona.markdown.includes('最近常留意') || personaText.value.includes('只供自己看')) throw Error('unreviewed or private material in persona')
   button(panel, '保存人设').click()
   await wait('saved from settings', () => panel.querySelector('[role=status]').textContent === '已保存')
   await wait('settings rename updates heading', () => speakerIs('圆鲸'))
@@ -228,6 +256,27 @@ async function exercise() {
   await send('把名字改成小蓝', '我叫小蓝')
   button(log.lastChild, '在「人格与记忆」查看').click()
   await wait('deep link uses latest nickname', () => [...fromSettings.querySelectorAll('input')].some(node => node.value === '小蓝'))
+  const savedPersona = await core(fromSettings)
+  if (!savedPersona.value.includes('先写看到的细节') || !savedPersona.value.includes('最近常留意「星图」')) throw Error('rename overwrote the Markdown')
+  button(fromSettings, '载入初始人设').click()
+  await core(fromSettings)
+  if (savedPersona.value.includes('最近常留意') || !savedPersona.value.includes('## 称呼与语气')) throw Error('template restore did not populate editor')
+  button(fromSettings,'每日签名').click()
+  const preference=await wait('signature preferences',()=>[...fromSettings.querySelectorAll('label')].find(n=>n.textContent.includes('签名的补充偏好'))?.querySelector('textarea'))
+  preference.value='简短含蓄'
+  button(fromSettings,'保存签名偏好').click()
+  await wait('signature saved',()=>fromSettings.querySelector('[role=status]').textContent==='已保存')
+  button(fromSettings,'阅读足迹').click()
+  const preview=await wait('cleanup form',()=>button(fromSettings,'预览记录'))
+  const group=preview.closest('section')
+  group.querySelector('select').value='video'
+  group.querySelector('input[type=text]').value='观星'
+  preview.click()
+  const box=await wait('filtered history',()=>group.querySelector('input[type=checkbox]'))
+  box.click()
+  button(group,'删除选中的记录').click()
+  await wait('selected reading deleted',()=>fromSettings.querySelector('[role=status]').textContent==='已删除 1 条记录。')
+  if (group.querySelectorAll('input[type=checkbox]').length!==1) throw Error('wrong deletion count')
   sessionStorage.setItem('verify-reload', '1')
   location.reload()
   await new Promise(() => {})
@@ -239,6 +288,11 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   activity.claimSignature('2026-12-04')
   activity.saveSignature('2026-12-04', '纸飞机顺着海风飞。')
   profile.update({ action: 'persona', name: '潮汐', voice: '简短', revision: profile.read().revision })
+  profile.update({ action:'remember', platform:'bili', rule:'先写看到的细节', source:'改稿' })
+  for (const bvid of ['BV1234567891','BV1234567892']) {
+    activity.life.save({bvid,title:'观星',topic:'星图',insight:'认星',marks:[{kind:'字幕',note:'看星图'}],
+      memory:'只供自己看的感想'},'2020-01-01',Date.parse('2020-01-01'))
+  }
   activity.registerQQ({ appId: '42', group: 'group1', member: 'member1', at: Date.now() }, '鲸友')
   const readBody = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks).toString() }
   const chat = chatHandler({ profile, activity, readBody, resolveKey: async () => 'fixture',
@@ -255,9 +309,9 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
       return report
     },
   }
-  const settings = settingsHandler({ store: profile, activity, life, readBody, accounts: connections({ resolve: async () => null }, async () => '') })
+  const settings = settingsHandler({ store: profile, activity, life, readBody, cleanReadings:readingCleanup(dir), accounts: connections({ resolve: async () => null }, async () => '') })
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
-    '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/social-browser.js': 'social-browser.js' }
+    '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/social-browser.js': 'social-browser.js' }
   const result = Promise.withResolvers()
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost').pathname
@@ -299,4 +353,5 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   })
   const outcome = await Promise.race([result.promise, exited.then(([code]) => 'Chrome 退出 ' + code), delay(35000, '浏览器超时', { ref: false })])
   assert.equal(outcome, 'OK')
+  assert.match(profile.read().persona.markdown,/最近常留意「星图」/)
 })

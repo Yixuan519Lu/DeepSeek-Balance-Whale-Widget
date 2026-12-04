@@ -1,3 +1,4 @@
+import { mountPersonality } from '/dsh-whale/whale-personality.js'
 import { el, loadWhaleTheme, whaleDialog, watchSnapshots } from '/dsh-whale/social-ui.js'
 
 const settingsUrl = '/dsh-whale/social-settings.json'
@@ -68,8 +69,8 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
     }
     status.textContent = '已保存'
   }
-  function section(name) {
-    const group = el(page, 'section')
+  function section(name, parent = page) {
+    const group = el(parent, 'section')
     el(group, 'h4', name)
     return group
   }
@@ -107,42 +108,14 @@ export function mountSettings(root, initialTab = '账号与连接', journalDay) 
     }
   }
   function personality() {
-    const group = section('公开人设')
-    const name = field(group, '名字', state.profile.persona.name, 32)
-    const voice = field(group, '公开回复的语气和表达习惯', state.profile.persona.voice, 500, 'textarea')
-    control(group, '保存人设', () => save({ action: 'persona', name: name.value, voice: voice.value }))
-    control(group, '试一句已保存的人设', async () => {
-      status.textContent = '正在生成示例…'
-      const data = await settingsRequest('/dsh-whale/social.json?platform=bili', { action: 'preview' }, lifetime.signal)
-      status.textContent = '纸飞机比赛 · 示例评论\n' + data.text
+    mountPersonality(page, { el, section, field, control, call, save, state, status,
+      openJournal: () => { current = '观影手账'; render() },
+      preview: async () => {
+        status.textContent = '正在生成示例…'
+        const data = await settingsRequest('/dsh-whale/social.json?platform=bili', { action: 'preview' }, lifetime.signal)
+        status.textContent = '纸飞机比赛 · 示例评论\n' + data.text
+      },
     })
-    const memories = section('已确认的风格记忆')
-    if (!state.profile.memories.length) el(memories, 'small', '修改生成的草稿后，点「记住这次改法」可以添加一条。')
-    for (const m of [...state.profile.memories].reverse()) {
-      const row = el(memories, 'div')
-      el(row, 'strong', (state.connections.platforms[m.platform]?.label || m.platform) + ' · ' + m.rule)
-      el(row, 'div', m.date.slice(0, 10) + ' · 来自「' + m.source + '」')
-      control(row, '忘记', async () => { await save({ action: 'forget', id: m.id }); row.remove() })
-    }
-    if (state.recent.length) {
-      const diary = section('最近读过的简介')
-      const list = el(diary, 'ol')
-      for (const entry of state.recent) {
-        const row = el(list, 'li')
-        const title = state.connections.platforms[entry.platform].label + ' · ' + entry.title
-        if (!entry.url && !entry.summary && !entry.opinion) { row.textContent = title; continue }
-        const details = el(row, 'details')
-        el(details, 'summary', title)
-        if (entry.summary || entry.description) el(details, 'p', entry.summary || entry.description)
-        if (entry.opinion) el(details, 'p', '鲸鱼的看法 · ' + entry.opinion)
-        if (entry.url) {
-          const link = el(details, 'a', '查看原页 ↗')
-          link.href = entry.url
-          link.target = '_blank'
-          link.rel = 'noopener noreferrer'
-        }
-      }
-    }
   }
   function browsing() {
     for (const [id, info] of Object.entries(state.connections.platforms)) {

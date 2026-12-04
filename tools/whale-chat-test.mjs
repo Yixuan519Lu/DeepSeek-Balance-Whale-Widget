@@ -102,6 +102,7 @@ test('private follow-up gets the transcript and dated reading material; advice o
   assert.match((await say('你为什么喜欢这条？', history)).data.text, /翼展/)
   assert.deepEqual(calls[1].messages.slice(-3, -1), history)
   assert.match(calls[1].messages[1].content, /用一张纸飞过操场/)
+  assert.match(JSON.parse(calls[1].messages[1].content).人设正文, /铁盆盛白米饭/)
   assert.equal((await say('去视频榜看看有没有新东西')).data.sources[0].title, item.title)
   const advice = (await say('鲸鱼叫什么名字有趣？')).data
   assert.deepEqual(advice.suggestions, ['把名字改成圆鲸'])

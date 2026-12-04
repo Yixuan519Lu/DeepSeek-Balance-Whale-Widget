@@ -82,6 +82,7 @@ test('two scheduled readings survive restart and produce a sourced memory and tw
   f.enable()
   await Promise.all([f.life.tick(),f.life.tick()])
   assert.equal(f.context.posts.length,1)
+  assert.match(f.context.selections[0].persona.markdown,/## 浏览与分享/)
   assert.equal(f.context.posts[0].channel,'dm')
   let book=f.life.book(day)
   assert.equal(book.memories.length,0)

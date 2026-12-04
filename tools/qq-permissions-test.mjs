@@ -44,6 +44,7 @@ test('every verified member can converse without enrollment; actor, group and ch
   await say('guest', '再聊聊')
   assert.equal(prompts.length, 2)
   assert.equal(prompts[0].tools, undefined)
+  assert.match(JSON.parse(prompts[0].messages[1].content).公开人设.markdown,/本鲸鱼/)
   assert.ok(prompts[1].messages.some(row => row.role === 'assistant' && row.content === '你好呀'))
   assert.equal(profile.read().qqGrants.length, 0)
   assert.equal(activity.qqRegistrations(actor)[0].member, 'guest')
