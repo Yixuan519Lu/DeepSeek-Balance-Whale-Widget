@@ -1,11 +1,24 @@
 import { mountJournal, mountTasks } from './whale-activity.js'
 import { mountPersonality } from '/dsh-whale/whale-personality.js'
-import { el, loadWhaleTheme, whaleDialog, watchSnapshots } from '/dsh-whale/social-ui.js'
+import { el, loadWhaleTheme, rememberInput, whaleDialog, watchSnapshots } from '/dsh-whale/social-ui.js'
 
 const settingsDialogs = new WeakMap()
+const pendingWrites = new Set()
 const oldTabs = new Map([['后台与聊天','后台任务'],['观影手账','浏览手账']])
 const tabName = name => oldTabs.get(name) || name
 const settingsUrl = '/dsh-whale/social-settings.json'
+const verificationTime=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+function verificationText(result) {
+  if (!result) return '正在读取账号状态…'
+  if (result.status==='invalid') return '平台未确认登录 · '+verificationTime.format(result.checkedAt)+'（北京时间）'
+  const parts=[]
+  if (result.status==='unavailable') parts.push('最近一次未能核实登录状态')
+  if (result.identity) {
+    parts.push('上次验证通过',result.identity.nickname,result.identity.uid && 'UID '+result.identity.uid,
+      verificationTime.format(result.verifiedAt)+'（北京时间）')
+  }
+  return parts.filter(Boolean).join(' · ')
+}
 
 export async function settingsRequest(url, body, signal) {
   const options = { signal, cache: 'no-store' }
@@ -30,7 +43,6 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
   let settingsChanged = false
   let personaView
   let signatureRevision = 0
-  const verified = new Map()
   root.classList.add('whale-settings')
   const nav = el(root, 'nav')
   nav.setAttribute('aria-label', '小鲸鱼设置分类')
@@ -57,7 +69,13 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     input.maxLength = max
     return input
   }
-  const call = (body) => settingsRequest(body ? settingsUrl : settingsUrl+'?view=settings', body, lifetime.signal)
+  const call = body => settingsRequest(body ? settingsUrl : settingsUrl+'?view=settings', body, lifetime.signal)
+  // Closing the dialog cancels its reads. A save the owner already submitted finishes.
+  async function write(body) {
+    const operation = settingsRequest(settingsUrl, body)
+    pendingWrites.add(operation)
+    try { return await operation } finally { pendingWrites.delete(operation) }
+  }
   function showSignature(text) {
     if (!state) return
     state.signature = text
@@ -81,7 +99,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     } catch (err) { if (!lifetime.signal.aborted) status.textContent = err.message }
   }, { signal: lifetime.signal })
   async function save(change) {
-    const result = await call({ ...change, revision: state.profile.revision })
+    const result = await write({ ...change, revision: state.profile.revision })
     state.profile = result.profile
     if (change.action==='chatSleep') document.dispatchEvent(new Event('dsh-whale:presence-changed'))
     if (change.action === 'persona' || change.action === 'personaDocument') {
@@ -106,27 +124,43 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     billing.rel = 'noopener noreferrer'
     for (const [id, account] of Object.entries(state.connections.platforms)) {
       const group = section(account.label + '云端账号')
-      el(group, 'span', verified.get(id) || (account.configured ? '已保存凭据，待验证' : '未绑定 · 可浏览公开内容'))
+      const line=el(group,'span')
+      let generation=0
+      async function loadStatus() {
+        const ticket=++generation
+        try {
+          const result=await call({action:'accountStatus',platform:id})
+          if (!group.isConnected || ticket!==generation) return
+          account.verification=result.verification
+          account.configured=result.configured
+          showAccount()
+        } catch(err) { if (group.isConnected && ticket===generation) line.textContent=err.message }
+      }
       el(group, 'small', '后台接话使用这里绑定的账号。打开原页手动发送时，使用浏览器当前登录的账号。')
       const input = field(group, account.credentialName + ' 值', '', 4096, 'password')
       input.autocomplete = 'off'
       async function connect(action) {
         if (action === 'bind' && !input.value.trim()) throw new Error('请先填写 ' + account.credentialName)
-        const { identity } = await call({ action, platform: id, value: action === 'bind' ? input.value.trim() : undefined })
-        input.value = ''
-        account.configured = action !== 'unlink'
-        if (identity) verified.set(id, ['登录有效', identity.nickname, identity.uid && ('UID ' + identity.uid)].filter(Boolean).join(' · '))
-        else verified.delete(id)
-        render()
+        ++generation
+        for (const btn of buttons) btn.disabled=true
+        try {
+          const result=await write({action,platform:id,value:action==='bind'?input.value.trim():undefined})
+          if (!group.isConnected) return
+          account.verification=result.verification
+          account.configured=result.configured
+          if (action!=='verify') input.value=''
+          showAccount()
+        } catch(err) { if (group.isConnected && account.configured) await loadStatus(); throw err }
+        finally { for (const btn of buttons) btn.disabled=false }
       }
-      control(group, account.configured ? '验证并更换' : '验证并绑定', () => connect('bind'))
-      if (account.configured) {
-        control(group, '验证登录', async () => {
-          verified.delete(id)
-          try { await connect('verify') } catch (err) { render(); throw err }
-        })
-        control(group, '解绑', () => connect('unlink'))
+      const buttons=['bind','verify','unlink'].map((action,i)=>control(group,['验证并绑定','验证登录','解绑'][i],()=>connect(action)))
+      function showAccount() {
+        line.textContent=account.configured?verificationText(account.verification):'未绑定 · 可浏览公开内容'
+        buttons[0].textContent=account.configured?'验证并更换':'验证并绑定'
+        buttons[1].hidden=buttons[2].hidden=!account.configured
       }
+      showAccount()
+      if (account.configured) loadStatus()
       if (id==='bili') {
         el(group,'small','分享和自动接话使用同一账号的 bili_jct。')
         credentialField(group,'DSHW_BILI_CSRF')
@@ -139,7 +173,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     credentialField(qq,'DSHW_QQ_APP_SECRET')
   }
   function personality() {
-    personaView = mountPersonality(page, { el, section, field, control, call, save, state, status,
+    personaView = mountPersonality(page, { el, section, field, control, call, write, save, state, status,
       openJournal: () => navigate('浏览手账'),
       preview: async () => {
         status.textContent = '正在生成示例…'
@@ -161,7 +195,16 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
       drafts.type = 'checkbox'
       drafts.checked = prefs.drafts
       wrap.append(' 允许生成和编辑' + info.scope + '草稿；关闭后也会暂停本平台的自动接话')
-      control(group, '保存' + info.label + '偏好', () => save({ action: 'platform', platform: id, interests: interests.value, drafts: drafts.checked }))
+      const keywords=rememberInput(id+'/interests',interests)
+      const allowDrafts=rememberInput(id+'/drafts',drafts)
+      control(group, '保存' + info.label + '偏好', async () => {
+        const submitted=interests.value
+        await save({action:'platform',platform:id,interests:submitted,drafts:drafts.checked})
+        const saved=state.profile.platforms[id]
+        if (interests.value===submitted) interests.value=saved.interests
+        keywords.saved(saved.interests)
+        allowDrafts.saved(saved.drafts)
+      })
     }
   }
   function interestText(words=[]) {
@@ -169,15 +212,44 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
   }
   function credentialField(group,name) {
     const item = state.connections.chat[name]
-    const input = field(group,item.label+(item.configured?'（已保存）':''),'',256,'password')
+    const isAppId=name==='DSHW_QQ_APP_ID'
+    const input = field(group,item.label,'',isAppId?32:256,isAppId?'text':'password')
     input.autocomplete = 'off'
-    async function write(value) {
-      await call({action:'chatCredential',field:name,value})
-      input.value=''
-      await reload()
+    const badge=el(input.parentElement,'small')
+    let appDraft
+    async function commit(value) {
+      saveButton.disabled=clearButton.disabled=true
+      try {
+        const result=await write({action:'chatCredential',field:name,value})
+        item.configured=result.configured
+        if (value===null || input.value.trim()===value) input.value=isAppId && value!==null?value:''
+        if (isAppId) appDraft?.saved(value || '')
+        sync()
+        status.textContent=item.configured?'已保存 '+item.label:'已清除 '+item.label
+      } finally { saveButton.disabled=clearButton.disabled=false }
     }
-    control(group,'保存 '+item.label,()=>write(input.value.trim()))
-    if (item.configured) control(group,'清除 '+item.label,()=>write(null))
+    const saveButton=control(group,'保存 '+item.label,()=>commit(input.value.trim()))
+    const clearButton=control(group,'清除 '+item.label,()=>commit(null))
+    function sync() {
+      badge.textContent=item.configured?'已保存':'未配置'
+      clearButton.hidden=!item.configured
+    }
+    sync()
+    if (isAppId) {
+      if (!item.configured) appDraft=rememberInput('qq/appIdSetting',input)
+      else {
+        // Only the administrator can read the identifier. The public snapshot
+        // and all secret fields expose presence flags alone.
+        input.readOnly=true
+        saveButton.disabled=clearButton.disabled=true
+        call({action:'qqAppId'}).then(({appId})=>{
+          if (!input.isConnected) return
+          input.value=appId
+          appDraft=rememberInput('qq/appIdSetting',input)
+        }).catch(err=>{if (input.isConnected) status.textContent=err.message})
+          .finally(()=>{input.readOnly=saveButton.disabled=clearButton.disabled=false})
+      }
+    }
   }
   async function qqPermissions() {
     const editor = section('QQ 群权限')
@@ -191,9 +263,29 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     const role = el(el(editor, 'label', '成员权限 '), 'select')
     for (const [value, name] of Object.entries(roles)) el(role, 'option', name).value = value
     role.value = defaultRole
+    const selection=()=>({appId:appId.value,group:group.value,member:member.value})
+    const scopeFields=[appId,group,member]
+    for (const [i,node] of scopeFields.entries()) rememberInput('qq/'+['app','group','member'][i],node,{selection:true})
+    role.value=memberRole(selection())
+    const permission=rememberInput('qq/permission',role,{
+      base:'',
+      read:()=>{
+        const scope=selection()
+        const granted=memberRole(scope)
+        return role.value===granted?'':JSON.stringify({...scope,granted,role:role.value,revision:data.revision})
+      },
+      apply:value=>{
+        const prior=JSON.parse(value)
+        const scope=selection()
+        if (prior?.revision===data.revision && Object.keys(scope).every(k=>prior[k]===scope[k]) && prior.granted===memberRole(scope) && Object.hasOwn(roles,prior.role)) role.value=prior.role
+      },
+    })
+    for (const node of scopeFields) node.addEventListener('input',()=>{role.value=memberRole(selection());permission.capture()})
     control(editor, '保存成员权限', async () => {
-      await call({ action: 'qqGrant', revision: data.revision, appId: appId.value.trim(), group: group.value.trim(), member: member.value.trim(), role: role.value })
-      await reload()
+      const submitted={...selection(),role:role.value}
+      await write({action:'qqGrant',revision:data.revision,appId:submitted.appId.trim(),group:submitted.group.trim(),member:submitted.member.trim(),role:submitted.role})
+      if (JSON.stringify({...selection(),role:role.value})===JSON.stringify(submitted)) permission.clear()
+      if (editor.isConnected) await reload()
     })
     function memberRole(row) {
       return data.grants.find(entry => entry.appId === row.appId && entry.group === row.group && entry.member === row.member)?.role || defaultRole
@@ -203,6 +295,8 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
       group.value = row.group
       member.value = row.member
       role.value = memberRole(row)
+      for (const node of scopeFields) node.dispatchEvent(new Event('change'))
+      permission.capture()
       role.focus()
     }
     const grants = section('已设置权限的成员')
@@ -241,7 +335,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     if (!Object.hasOwn(tabs,target)) return
     if (target==='浏览手账' && day) {journalDay=day;journalVideo=bvid}
     if (!state) {current=target;return}
-    if (current===target && !settingsChanged) {
+    if (current===target && !settingsChanged && !pendingWrites.size) {
       if (journalView && day) {
         journalVideo=undefined
         return journalView.selectDay(day,bvid).catch(err=>{if(current===target) status.textContent=err.message})
@@ -249,7 +343,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
       return
     }
     current=target
-    if (settingsChanged) return reload()
+    if (settingsChanged || pendingWrites.size) return reload()
     render()
   }
   function render() {
@@ -273,6 +367,8 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
   chatButton.className = 'sw-open-chat'
   root.insertBefore(chatButton,status)
   async function reload() {
+    if (pendingWrites.size) await Promise.allSettled([...pendingWrites])
+    if (lifetime.signal.aborted) return
     const signatureAtStart = signatureRevision
     const next = await call()
     if (lifetime.signal.aborted) return
@@ -280,7 +376,6 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     if (state && signatureAtStart !== signatureRevision) next.signature = state.signature
     state = next
     settingsChanged = false
-    verified.clear()
     status.textContent = ''
     render()
   }

@@ -121,6 +121,20 @@ async function exercise() {
     await wait('SQLite history restored after a real page reload', () => speakerIs('小蓝') && log.textContent.includes('我叫小蓝') && log.querySelector('a')?.textContent.includes('纸飞机'))
     await wait('manual signature after reload',()=>chat.querySelector('.sw-signature').textContent==='本鲸也认得这颗星。')
     if (log.querySelectorAll('[data-speaker=user]').length < 8) throw Error('transcript truncated after reload')
+    const {openSettings}=await import('/dsh-whale/social-settings.js')
+    openSettings('账号与连接')
+    const accounts=await wait('account identity after full page reload',()=>{
+      const dialog=document.querySelector('dialog[data-whale-settings][open]')
+      return dialog?.textContent.includes('蓝鲸测试号 · UID 42') && dialog
+    })
+    await wait('public AppID restored in editable field',()=>[...accounts.querySelectorAll('input[type=text]')].some(n=>n.value==='12345'))
+    button(accounts,'浏览与发言').click()
+    await wait('saved preferences after page reload',()=>accounts.querySelector('input[type=text]')?.value==='纸飞机草稿')
+    button(accounts,'人格与记忆').click()
+    const restored=await core(accounts)
+    if (!restored.value.includes('仅作草稿的观察') || accounts.querySelector('input').value!=='待定的新名字') throw Error('incomplete persona draft after reload')
+    const server=(await (await fetch('/dsh-whale/social-settings.json?view=settings')).json()).profile
+    if (server.persona.name!=='小蓝' || server.persona.markdown.includes('仅作草稿的观察')) throw Error('restoring a draft published the persona')
     return
   }
   await wait('configured identity in the header', () => speakerIs('潮汐') && chat.querySelector('.sw-signature').textContent === '纸飞机顺着海风飞。')
@@ -280,7 +294,7 @@ async function exercise() {
   context()
   button(quick,'游玩吧').click()
   button(menuBox,'浏览手账').click()
-  const fromSettings = await wait('open journal from play', () => document.querySelector('dialog[data-whale-settings][open]'))
+  let fromSettings = await wait('open journal from play', () => document.querySelector('dialog[data-whale-settings][open]'))
   const journal = await wait('settings loaded', () => button(fromSettings, '浏览手账'))
   journal.click()
   await wait('video notes in journal', () => fromSettings.textContent.includes('看到了星图'))
@@ -308,6 +322,51 @@ async function exercise() {
   button(fromSettings,'账号与连接').click()
   const biliAccount=[...fromSettings.querySelectorAll('section')].find(node=>node.textContent.includes('SESSDATA'))
   if (!biliAccount?.textContent.includes('bili_jct') || !fromSettings.textContent.includes('AppSecret')) throw Error('credentials are not grouped by account')
+  await wait('old binding verified on first visit',()=>biliAccount.textContent.includes('蓝鲸测试号 · UID 42'))
+  button(biliAccount,'验证登录').click()
+  await wait('manual verification completed',()=>!button(biliAccount,'验证登录').disabled)
+  const credential=(root,text)=>[...root.querySelectorAll('label')].find(label=>label.textContent.includes(text)).querySelector('input')
+  const qqSecret=credential(fromSettings,'AppSecret')
+  qqSecret.value='fixture-ui-secret'
+  credential(fromSettings,'AppID').value='12345'
+  button(fromSettings,'保存 QQ 机器人 AppID').click()
+  await wait('AppID saved',()=>credential(fromSettings,'AppID').parentElement.textContent.includes('已保存'))
+  credential(fromSettings,'bili_jct').value='b'.repeat(32)
+  button(fromSettings,'保存 B 站 bili_jct').click()
+  await wait('CSRF saved without clearing sibling credential',()=>credential(fromSettings,'bili_jct').parentElement.textContent.includes('已保存'))
+  if (credential(fromSettings,'AppSecret')!==qqSecret || qqSecret.value!=='fixture-ui-secret') throw Error('neighbor credential input was erased')
+  button(fromSettings,'保存 QQ 机器人 AppSecret').click()
+  fromSettings.close()
+  await wait('settings fully unmounted',()=>!fromSettings.isConnected)
+  openFromLink('账号与连接')
+  fromSettings=await wait('verified account restored after reopening',()=>{
+    const dialog=document.querySelector('dialog[data-whale-settings][open]')
+    return dialog?.textContent.includes('上次验证通过 · 蓝鲸测试号 · UID 42') && dialog
+  })
+  for (const text of ['bili_jct','AppSecret']) {
+    const field=credential(fromSettings,text)
+    if (field.value || !field.parentElement.textContent.includes('已保存')) throw Error('lost credential indicator or exposed secret')
+  }
+  if (JSON.stringify(localStorage).includes('fixture-ui-secret') || JSON.stringify(localStorage).includes('b'.repeat(32))) throw Error('credentials in browser storage')
+  button(fromSettings,'浏览与发言').click()
+  const topics=()=>fromSettings.querySelector('input[type=text]')
+  topics().value='纸飞机草稿'
+  topics().dispatchEvent(new Event('input'))
+  const allow=fromSettings.querySelector('input[type=checkbox]')
+  allow.click()
+  const draftFlag=allow.checked
+  fromSettings.close()
+  await wait('draft editor closed',()=>!fromSettings.isConnected)
+  openFromLink('浏览与发言')
+  fromSettings=await wait('new draft editor',()=>{
+    const node=document.querySelector('dialog[data-whale-settings][open]')
+    return node?.querySelector('input[type=text]') && node
+  })
+  if (topics().value!=='纸飞机草稿' || fromSettings.querySelector('input[type=checkbox]').checked!==draftFlag) throw Error('ordinary setting drafts did not survive')
+  const profile=(await (await fetch('/dsh-whale/social-settings.json?view=settings')).json()).profile
+  if (profile.platforms.tieba.interests==='纸飞机草稿' || profile.platforms.tieba.drafts===draftFlag) throw Error('draft applied before explicit save')
+  button(fromSettings,'保存贴吧偏好').click()
+  await wait('submitted draft cleared',()=>!localStorage.getItem('sw-setting-draft/tieba/interests') && !localStorage.getItem('sw-setting-draft/tieba/drafts'))
   button(fromSettings, '浏览手账').click()
   button(fromSettings, '后台任务').click()
   if (ownerInput().value !== '456' || fromSettings.querySelector('select').value !== 'at') throw Error('sharing mode was lost')
@@ -374,6 +433,13 @@ async function exercise() {
   shortcuts[0].click()
   await wait('one wake reply on reopening',()=>chat.open && log.lastChild.textContent==='你好呀' && log.querySelectorAll('[data-speaker=whale]').length===beforeSleep+1)
   if (!aside.hidden || !log.textContent.includes('明早一起聊聊吧')) throw Error('stale sleep notice or missing mail')
+  openFromLink('人格与记忆')
+  const edit=await wait('final persona editor',()=>document.querySelector('dialog[data-whale-settings][open] textarea')?.closest('dialog'))
+  const text=await core(edit)
+  text.value+='\n仅作草稿的观察'
+  text.dispatchEvent(new Event('input'))
+  edit.querySelector('input').value='待定的新名字'
+  edit.querySelector('input').dispatchEvent(new Event('input'))
   sessionStorage.setItem('verify-reload', '1')
   location.reload()
   await new Promise(() => {})
@@ -409,7 +475,14 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
       return report
     },
   }
-  const settings = settingsHandler({ store: profile, activity, life, readBody,now:()=>chatTime, cleanReadings:readingCleanup(dir), accounts: connections({ resolve: async () => null }, async () => '') })
+  const vault=new Map([['DSHW_BILI_SESSDATA','fixture-session']])
+  const credentials={resolve:async k=>({value:vault.get(k)}),set:async(k,v)=>vault.set(k,v),unset:async k=>vault.delete(k)}
+  let identityChecks=0
+  const accounts=connections(credentials,async()=>'',async()=>{
+    ++identityChecks
+    return Response.json({code:0,data:{isLogin:true,mid:42,uname:'蓝鲸测试号'}})
+  },profile)
+  const settings = settingsHandler({ store: profile, activity, life, readBody,now:()=>chatTime, cleanReadings:readingCleanup(dir),accounts })
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
     '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/whale-activity.js':'whale-activity.js', '/dsh-whale/persona-markdown.js':'persona-markdown.js', '/dsh-whale/social-browser.js': 'social-browser.js' }
   const result = Promise.withResolvers()
@@ -456,5 +529,6 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   })
   const outcome = await Promise.race([result.promise, exited.then(([code]) => 'Chrome 退出 ' + code), delay(35000, '浏览器超时', { ref: false })])
   assert.equal(outcome, 'OK')
+  assert.equal(identityChecks,2)
   assert.match(profile.read().persona.markdown,/最近常留意「星图」/)
 })

@@ -1,3 +1,5 @@
+import { rememberInput } from './social-ui.js'
+
 const zone = 'Asia/Shanghai'
 const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date())
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
@@ -35,6 +37,8 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
   const [start, end] = savedSleep.split('-')
   const bedtime = field(presence,'入睡（北京时间）',start,5,'time')
   const wake = field(presence,'起床（北京时间）',end,5,'time')
+  const bedtimeDraft=rememberInput('routine/bedtime',bedtime)
+  const wakeDraft=rememberInput('routine/wake',wake)
   el(presence,'small','睡眠时暂停鲸鱼的全部行动。主人可以留言，鲸鱼醒来再读。')
   control(presence,'保存睡眠作息',async()=>{
     await save({action:'chatSleep',sleep:bedtime.value+'-'+wake.value})
@@ -79,6 +83,7 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
   mode.value = baseline.channel
   el(config,'small','留空 UID 时，推荐存入挂件收件箱。向 B 站分享每天最多两条。')
   const inputs = {windows,vision,share:sharing,owner,channel:mode}
+  const drafts=Object.fromEntries(Object.entries(inputs).map(([key,node])=>[key,rememberInput('routine/'+key,node)]))
   function values() {
     return {windows:windows.value.trim(),vision:vision.checked,share:sharing.checked,owner:owner.value.trim(),channel:mode.value}
   }
@@ -99,6 +104,9 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     if (savedSleep !== state.profile.routine.sleep) {
       if (bedtime.value+'-'+wake.value === savedSleep) [bedtime.value,wake.value] = state.profile.routine.sleep.split('-')
       savedSleep = state.profile.routine.sleep
+      const [start,end]=savedSleep.split('-')
+      bedtimeDraft.saved(start)
+      wakeDraft.saved(end)
     }
     for (const [id,button] of switches) button.setAttribute('aria-pressed',String(Boolean(state.profile.activity[id])))
     for (const [id,line] of blocked) {
@@ -114,12 +122,14 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     }
     for (const [key,node] of Object.entries(inputs)) {
       if (edited[key] === baseline[key]) node[node.type==='checkbox'?'checked':'value'] = next[key]
+      if (next[key]!==baseline[key]) drafts[key].saved(next[key])
     }
     baseline = next
   }
   sync()
   const log = panes.get('bili')
   const date = field(log,'查看 B 站作息（北京时间）',today(),10,'date')
+  rememberInput('tasks/date',date,{base:'',selection:true})
   const rounds = el(log,'div')
   for (const id of Object.keys(channels)) {
     const recent=el(panes.get(id),'details')
@@ -165,6 +175,8 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
 export function mountJournal({el,section,control,field,call,status,initialDay,initialVideo,rememberDay}) {
   const panel = section('浏览手账')
   const date = field(panel,'查看日期（北京时间）',initialDay || today(),10,'date')
+  rememberInput('journal/date',date,{base:'',selection:true})
+  if (initialDay) date.value=initialDay
   const list = el(panel,'div')
   list.className = 'sw-journal'
   let items = [], page = 0, hasMore = false, request = 0, snapshot, focusVideo = initialVideo

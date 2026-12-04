@@ -21,6 +21,41 @@ export function button(parent, label, action) {
   return node
 }
 
+// Only explicitly registered, non-secret editor fields get browser drafts.
+// A draft applies to the saved value it was edited from, including false and ''.
+export function rememberInput(id, input, options = {}) {
+  const key = 'sw-setting-draft/' + id
+  const prop = input.type === 'checkbox' ? 'checked' : 'value'
+  const read = options.read || (() => input[prop])
+  const apply = options.apply || (value => { input[prop] = value })
+  let base = options.base ?? read()
+  let owned
+  try {
+    owned = localStorage.getItem(key)
+    const draft = JSON.parse(owned)
+    if (draft?.base === base && typeof draft.value === typeof read()) {
+      apply(draft.value)
+      const status=input.closest('.whale-settings')?.querySelector('[role=status]')
+      if (!options.selection && read()!==base && status) status.textContent='已恢复未保存的草稿。点保存后生效。'
+    } else if (owned !== null) localStorage.removeItem(key)
+  } catch { /* The saved server setting is available without browser storage. */ }
+  function clear() {
+    try { if (localStorage.getItem(key)===owned) localStorage.removeItem(key) } catch { /* Storage disabled. */ }
+  }
+  function capture() {
+    const value = read()
+    try {
+      if (value !== base) {
+        owned = JSON.stringify({base,value})
+        localStorage.setItem(key,owned)
+      } else clear()
+    } catch { /* Saving explicitly still writes to the host. */ }
+  }
+  input.addEventListener('input',capture)
+  input.addEventListener('change',capture)
+  return {capture, clear, saved(value) { base=value; if (input.isConnected) capture() }}
+}
+
 export function whaleDialog(kind, title) {
   loadWhaleTheme()
   const dialog = el(document.body, 'dialog')

@@ -1,6 +1,7 @@
 import { soulSections } from './persona-markdown.js'
+import { rememberInput } from './social-ui.js'
 
-export function mountPersonality(page, {el, section, field, control, call, save, state, status, preview, openJournal}) {
+export function mountPersonality(page, {el, section, field, control, call, write, save, state, status, preview, openJournal}) {
   const menu = el(page, 'nav')
   menu.className = 'sw-persona-nav'
   menu.setAttribute('aria-label', '人格与记忆模块')
@@ -35,9 +36,11 @@ export function mountPersonality(page, {el, section, field, control, call, save,
   let baseline = state.profile.persona
   let source = baseline.markdown
   let editSource
+  let markdownDraft
   module('鲸鱼人设', panel => {
     const profile = section('昵称与签名', panel)
     const name = field(profile, '昵称', baseline.name, 32)
+    const nicknameDraft=rememberInput('persona/name',name)
     const signature = el(profile, 'div')
     signature.className = 'sw-persona-signature'
     el(signature, 'small', '当前签名')
@@ -62,6 +65,8 @@ export function mountPersonality(page, {el, section, field, control, call, save,
     }
     editSource = (next,mode='all') => { source=next; options(mode); selectSection() }
     editSource(source,0)
+    // Store the full document, even when the textarea shows only one section.
+    // Install listeners after the section editor so capture sees the updated Markdown.
     syncProfile = next => {
       const latest = next.persona
       const nameEdited = name.value !== baseline.name
@@ -74,6 +79,8 @@ export function mountPersonality(page, {el, section, field, control, call, save,
       if (!nameEdited) name.value = latest.name
       if (!textEdited && source !== latest.markdown) editSource(latest.markdown,select.value)
       baseline = latest
+      nicknameDraft.saved(latest.name)
+      markdownDraft.saved(latest.markdown)
       state.profile = next
     }
     select.onchange = selectSection
@@ -83,6 +90,7 @@ export function mountPersonality(page, {el, section, field, control, call, save,
       source = source.slice(0,range.start) + replacement + source.slice(range.end)
       range.end = range.start + replacement.length
     }
+    markdownDraft=rememberInput('persona/markdown',area,{read:()=>source,apply:value=>editSource(value,'all')})
     el(group,'small','按章节修改，或切到完整 Markdown 添加自定义二级标题。保存后用于各平台。')
     control(group,'保存人设',async()=>{
       const submittedName = name.value
@@ -94,9 +102,12 @@ export function mountPersonality(page, {el, section, field, control, call, save,
       baseline = state.profile.persona
       if (name.value === submittedName) name.value = baseline.name
       if (source === submittedText && source !== baseline.markdown) editSource(baseline.markdown, select.value)
+      nicknameDraft.saved(baseline.name)
+      markdownDraft.saved(baseline.markdown)
     })
     control(group,'载入初始人设',()=>{
       editSource(editor.template,0)
+      markdownDraft.capture()
       status.textContent='已载入初始正文，点「保存人设」后生效。'
     })
     control(group,'试一句已保存的人设',preview)
@@ -116,6 +127,7 @@ export function mountPersonality(page, {el, section, field, control, call, save,
     show('鲸鱼人设')
     await Promise.resolve()
     editSource(next,index<0?sections.length:index)
+    markdownDraft.capture()
     status.textContent='已带入公开人设草稿，可编辑，点「保存人设」后生效。'
   }
 
@@ -145,14 +157,14 @@ export function mountPersonality(page, {el, section, field, control, call, save,
         link.target='_blank'; link.rel='noopener noreferrer'
       }
       control(row,'将主题加入公开人设草稿',()=>addTrait('最近常留意「'+topic+'」。'))
-      control(row,'忘记这条心得',async()=>{await call({action:'forgetVideoMemory',topic});row.remove();empty()})
+      control(row,'忘记这条心得',async()=>{await write({action:'forgetVideoMemory',topic});row.remove();empty()})
     }
     empty()
   })
   module('阅读足迹',panel=>{
     const cleanPanel = state.personaEditor && section('清理浏览记录',panel)
     control(panel,'打开浏览手账',openJournal)
-    if (cleanPanel) return mountReadingCleanup(cleanPanel, { el, field, control, call, status,
+    if (cleanPanel) return mountReadingCleanup(cleanPanel, { el, field, control, call, write, status,
       refresh: async removedVideo => {
         if (removedVideo) {
           const memory = modules.get('长期心得')
@@ -168,6 +180,7 @@ export function mountPersonality(page, {el, section, field, control, call, save,
     const group=section('每日签名',panel)
     let {history,current} = await call({action:'signatureHistory'})
     const signature = field(group,'当前签名',current,48)
+    const signatureDraft=rememberInput('signature/text',signature)
     const earlier = el(group,'details')
     function renderHistory(rows) {
       earlier.replaceChildren()
@@ -180,25 +193,32 @@ export function mountPersonality(page, {el, section, field, control, call, save,
     el(group,'small','最多 24 个字。手动保存立即显示，次日起按偏好自动更新。')
     control(group,'保存当前签名',async()=>{
       let result
+      const submitted=signature.value
       try {
-        result = await call({action:'editSignature',value:signature.value,expected:current})
+        result = await write({action:'editSignature',value:submitted,expected:current})
       } catch (err) {
         if (err.status !== 409) throw err
         const latest = await call({action:'signatureHistory'})
         current = latest.current
+        signatureDraft.saved(current)
         renderHistory(latest.history)
         status.textContent = '签名已更新为「'+current+'」。如要采用输入框里的文字，请再次保存。'
         return
       }
-      signature.value = current = result.current
+      current=result.current
+      if (signature.value===submitted) signature.value=current
+      signatureDraft.saved(current)
       renderHistory(result.history)
       document.dispatchEvent(new CustomEvent('dsh-whale:signature',{detail:current}))
       status.textContent = '已保存当前签名'
     })
     const voice = field(group,'签名的补充偏好',state.profile.signatureStyle,240,'textarea')
+    const voiceDraft=rememberInput('signature/style',voice)
     control(group,'保存签名偏好',async()=>{
-      await save({action:'signatureStyle',value:voice.value})
-      voice.value = state.profile.signatureStyle
+      const submitted=voice.value
+      await save({action:'signatureStyle',value:submitted})
+      if (voice.value===submitted) voice.value = state.profile.signatureStyle
+      voiceDraft.saved(state.profile.signatureStyle)
     })
   })
   show('鲸鱼人设')
@@ -210,9 +230,10 @@ export function mountPersonality(page, {el, section, field, control, call, save,
   }
 }
 
-function mountReadingCleanup(group, {el, field, control, call, status, refresh}) {
+function mountReadingCleanup(group, {el, field, control, call, write, status, refresh}) {
   const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
   const day = field(group,'日期（北京时间）',today,10,'date')
+  rememberInput('cleanup/date',day,{base:'',selection:true})
   const results = el(group,'div')
   el(group,'small','删除观影条目也会清理关联的本地分享和心得。')
   const time = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false})
@@ -242,7 +263,7 @@ function mountReadingCleanup(group, {el, field, control, call, status, refresh})
     const remove = data.rows.length && control(results,'删除选中的记录',async()=>{
       day.disabled = true
       try {
-        const result = await call({action:'deleteReadCleanup',...query,selected:[...chosen]})
+        const result = await write({action:'deleteReadCleanup',...query,selected:[...chosen]})
         await loadDay(0)
         await refresh(result.removedVideo)
         status.textContent = '已删除 '+result.deleted+' 条记录。'
