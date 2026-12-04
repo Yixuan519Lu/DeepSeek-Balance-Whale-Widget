@@ -158,6 +158,15 @@
 .whale-settings .sw-persona-signature { border-left: 3px solid var(--sw-line); padding-left: 10px; }
 .whale-settings .sw-persona-signature p { margin: 3px 0 0; color: var(--sw-ink); }
 .whale-settings .sw-task-config { width: 100%; padding: 8px 0; border-top: 1px solid var(--sw-line); }
+.whale-settings .sw-task-picker { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:4px; border-radius:13px; background:var(--sw-tint); }
+.whale-settings .sw-task-picker button { min-width:0; padding:6px 2px; border-radius:9px; }
+.whale-settings .sw-task-picker button[aria-pressed=true] { color:var(--sw-on-accent); background:var(--sw-accent); }
+.whale-settings .sw-task-pane { width:100%; border:1px solid var(--sw-line); border-radius:14px; background:var(--sw-card); }
+.whale-settings .sw-task-pane[hidden] { display:none; }
+.whale-settings .sw-action-list { order:1; width:100%; color:var(--sw-muted); }
+.whale-settings .sw-action-list summary { cursor:pointer; color:var(--sw-blue); }
+.whale-settings .sw-action-list p { margin:8px 0; }
+.whale-settings .sw-action-list small { display:block; }
 .whale-settings .sw-task-config > summary, .whale-settings .sw-journal summary { color: var(--sw-blue); cursor: pointer; }
 .whale-settings .sw-task-config > label { display: block; margin: 10px 0; }
 .whale-settings .sw-task-config select { display: block; margin-top: 4px; }

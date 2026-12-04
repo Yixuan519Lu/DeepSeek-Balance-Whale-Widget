@@ -9,7 +9,7 @@ import { profileStore } from '../lib/whale-profile.mjs'
 import { activityStore, activityRunner } from '../lib/social-activity.mjs'
 import { chatHandler } from '../lib/whale-chat.mjs'
 import { chatPresence } from '../lib/whale-routine.mjs'
-import { completion } from './chat-model-fixture.mjs'
+import { callTool, completion } from './chat-model-fixture.mjs'
 
 const clock = s => Date.parse('2026-12-'+s+':00+08:00')
 const thread = 'a'.repeat(64)
@@ -142,7 +142,7 @@ test('night letters survive restart and a failed wake attempt, then two hosts ma
   f.time+=15*60000
   const started=Promise.withResolvers(), finish=Promise.withResolvers()
   f.respond=async()=>{started.resolve();await finish.promise;return {content:'一起找北极星。'}}
-  const runner=activityRunner({profile:f.profile,store:a.activity,adapters:{},wakeChat:a.chat.wake})
+  const runner=activityRunner({profile:f.profile,store:a.activity,adapters:{},wakeChat:a.chat.wake,now:()=>f.time})
   t.after(runner.stop)
   const tick=runner.tick()
   await started.promise
@@ -155,10 +155,33 @@ test('night letters survive restart and a failed wake attempt, then two hosts ma
   assert.deepEqual(page.turns.map(row=>row.question),[...words,'账号与连接',null])
   assert.deepEqual(page.turns.filter(r=>r.answer).map(r=>r.answer.text),['一起找北极星。'])
   assert.equal(f.calls[1].messages.at(-1).content,[...words,'账号与连接'].join('\n'))
+  assert.match(f.calls[1].messages[0].content,/刚睡醒/)
+  assert.match(f.calls[1].messages[0].content,/23:01/)
+  assert.match(f.calls[1].messages[0].content,/08:15/)
   assert.equal(page.canOpen,false)
   f.time+=6*3600000
   assert.equal((await b.history()).canOpen,false,'show the unread wake reply first, even when the user returns in the afternoon')
   assert.equal((await b.open()).canOpen,false)
   await a.chat.wake()
   assert.equal(f.calls.length,2)
+})
+
+test('a conversation crossing bedtime becomes one queued letter; the tool synthesis receives the wake context',async t=>{
+  const f=fixture(t),host=f.host()
+  f.time=clock('04T22:59')
+  f.respond=async()=>{f.time=clock('04T23:00');return {content:'太迟的回答'}}
+  const question='手账里有什么？'
+  assert.equal((await host.send(question,1)).queued,true)
+  assert.equal((await host.send(question,1)).queued,true)
+  assert.equal((await host.history()).queued,1)
+  f.time=clock('05T08:02')
+  f.respond=async p=>{
+    if (p.tools) return callTool('today_readings')
+    assert.match(p.messages[0].content,/刚睡醒/)
+    assert.match(p.messages[0].content,/22:59/)
+    return {content:JSON.stringify({text:'主人，刚翻到你那句问手账的话。今天还没有新记录呢。',cited:[]})}
+  }
+  await host.chat.wake()
+  assert.match((await host.history()).turns.at(-1).answer.text,/刚翻到/)
+  assert.doesNotMatch(JSON.stringify(await host.history()),/太迟的回答/)
 })

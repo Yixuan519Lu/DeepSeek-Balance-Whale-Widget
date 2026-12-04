@@ -14,6 +14,7 @@ import { qqGrant } from '../lib/qq-permissions.mjs'
 import { settingsHandler } from '../lib/whale-connections.mjs'
 
 function fixture(t, options = {}) {
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-04T12:00:00+08:00')})
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-qq-acl-'))
   const profile = profileStore(dir), activity = activityStore(dir)
   const actor = { appId: '42', group: 'group1', member: 'leader' }

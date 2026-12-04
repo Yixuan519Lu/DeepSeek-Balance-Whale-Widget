@@ -13791,13 +13791,18 @@ var quickMenu = createQuickMenu()
 dshwBodyAppend(quickMenu)
 var whaleMailBusy = false
 var whaleMailSeen = ''
+var whaleAwakeUntil = 0
+function whaleMayReact() { return performance.now()<whaleAwakeUntil }
 async function checkWhaleMail() {
   if (document.hidden || whaleMailBusy) return
   whaleMailBusy = true
   try {
     var response = await fetch('/dsh-whale/social-settings.json', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{"action":"whaleMail"}'})
     if (!response.ok) return
-    var share = (await response.json()).share
+    var data = await response.json()
+    whaleAwakeUntil = data.canReact && data.presence ? performance.now()+Math.max(0,data.presence.changesAt-data.serverAt) : 0
+    if (!whaleMayReact()) { root.querySelector('.dshwv-whale-mail')?.remove(); return }
+    var share=data.share
     if (!share || whaleMailSeen === share.bvid) return
     whaleMailSeen = share.bvid
     try {
@@ -13815,9 +13820,11 @@ async function checkWhaleMail() {
     setTimeout(function () { if (note.dataset.bvid === share.bvid) note.remove() },15000)
   } catch (err) {} finally { whaleMailBusy = false }
 }
-setTimeout(checkWhaleMail,2500)
+checkWhaleMail()
 setInterval(checkWhaleMail,60000)
 document.addEventListener('visibilitychange',checkWhaleMail)
+document.addEventListener('dsh-whale:presence-changed',checkWhaleMail)
+document.addEventListener('dsh-whale:chat-settings-saved',checkWhaleMail)
 
 // ===== PR #105 后半：DOM 守护（SPA 切路由 / 别的插件替换 body 子树时把节点摘掉）=====
 // 背景：DSH 是 SPA，切到会话列表 / 设置 / 插件市场再回来、或其它客户端插件整体替换
@@ -17274,6 +17281,7 @@ function bubblePickChoiceStep(step) {
   return (last && last.item) || null
 }
 function bubbleShowSeqNext() {
+  if (!whaleMayReact()) { hideBubble(); return }
   var step = bubbleSeq[bubbleSeqIdx]
   if (!step) { hideBubble(); return }
   bubbleSeqIdx++
@@ -19708,6 +19716,7 @@ function playReleaseAt(delaySec) {
   } catch (err) {}
 }
 function pressDown() {
+  if (!whaleMayReact()) return
   pressVisualStartedAt = performance.now()
   body.style.transform = SQUISH
   pressing = true
@@ -19728,11 +19737,13 @@ function releasePressVisual(target, quickTap) {
   target.style.transform = 'scaleY(1) scaleX(1)'
 }
 document.addEventListener('dsh-whale:pet', function (event) {
+  if (!whaleMayReact()) return
   if (!event.target.matches?.('.sw-dialog .sw-mark') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   releasePressVisual(event.target, true)
   if (!drag?.active) releasePressVisual(body, true)
 })
 function pressUp() {
+  if (!whaleMayReact()) { pressing=false; body.style.transform=''; return }
   releasePressVisual(body, performance.now() - pressVisualStartedAt < PRESS_VISUAL_TAP_MS)
   pressing = false
   // v868：静音按压时松开音也不响（顺手把 releasePlayed 标记收干净，避免下次误触发）

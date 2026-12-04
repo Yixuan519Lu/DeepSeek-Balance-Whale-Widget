@@ -5,17 +5,42 @@ const dated = new Intl.DateTimeFormat('zh-CN',{timeZone:zone,month:'numeric',day
 const channels = {tieba:'贴吧',bili:'B 站',qq:'QQ 群'}
 
 export function mountTasks({el,section,control,field,callStatus,save,state,status}) {
-  const presence = section('私聊作息')
+  const home=section('后台任务')
+  const stateLine=el(home,'small')
+  const globalButtons=el(home,'div')
+  const picker=el(home,'div')
+  picker.className='sw-task-picker'
+  picker.setAttribute('role','group');picker.setAttribute('aria-label','选择任务平台')
+  const panes=new Map(), tabs=new Map(), events=new Map(), blocked=new Map()
+  const catalog=el(home,'details')
+  catalog.className='sw-action-list'
+  el(catalog,'summary','鲸鱼的行动清单')
+  const rules=el(catalog,'div')
+  for (const [id,label] of [['bili','B 站'],['tieba','贴吧'],['qq','QQ 群'],['daily','作息']]) {
+    const pane=section(label==='作息'?'睡眠与起床':label+'任务',home)
+    pane.className='sw-task-pane'
+    pane.dataset.channel=id
+    panes.set(id,pane)
+    tabs.set(id,control(picker,label,()=>select(id)))
+  }
+  function select(id) {
+    for (const [key,pane] of panes) {
+      pane.hidden=key!==id
+      tabs.get(key).setAttribute('aria-pressed',String(key===id))
+    }
+  }
+  select('bili')
+  const presence=panes.get('daily')
   let savedSleep = state.profile.routine.sleep
   const [start, end] = savedSleep.split('-')
   const bedtime = field(presence,'入睡（北京时间）',start,5,'time')
   const wake = field(presence,'起床（北京时间）',end,5,'time')
-  el(presence,'small','睡着时先收下私聊留言，醒后一起回复。')
-  control(presence,'保存私聊作息',async()=>{
+  el(presence,'small','睡眠时暂停鲸鱼的全部行动。主人可以留言，鲸鱼醒来再读。')
+  control(presence,'保存睡眠作息',async()=>{
     await save({action:'chatSleep',sleep:bedtime.value+'-'+wake.value})
     sync()
+    await refresh()
   })
-  const group = section('自动浏览')
   const switches = new Map()
   function toggle(parent,channel,label) {
     const button = control(parent,label,async()=>{
@@ -26,15 +51,17 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     button.className = 'sw-task-switch'
     switches.set(channel,button)
   }
-  toggle(group,'roam','自动逛贴吧和 B 站')
-  el(group,'small','贴吧每 30 分钟选一条；B 站在下方配置的时段里选片。')
+  toggle(globalButtons,'roam','自动逛贴吧和 B 站')
+  control(globalButtons,'暂停全部自动回复',async()=>{await save({action:'pauseReplies'}); sync()})
+  el(panes.get('tieba'),'small','清醒且开启自动浏览时，每 30 分钟挑一条帖子。')
+  el(panes.get('qq'),'small','收到群里的 @ 时按成员权限接话。')
 
-  const config = el(group,'details')
+  const config = el(panes.get('bili'),'details')
   config.className = 'sw-task-config'
   el(config,'summary','B 站作息与分享')
   let baseline = state.profile.routine
   const windows = field(config,'活动时段（北京时间）',baseline.windows,64)
-  el(config,'small','每天可设 1 至 3 段，用逗号分隔。')
+  el(config,'small','每天可设 1 至 3 段，用逗号分隔。与睡眠重叠的时间会跳过。')
   function check(label,checked) {
     const row = el(config,'label')
     const box = el(row,'input')
@@ -64,19 +91,21 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     await refresh()
   })
 
-  const replies = section('自动接话')
-  for (const [id,label] of Object.entries(channels)) toggle(replies,id,label+'接话')
-  const blocked = el(replies,'small')
-  control(replies,'暂停全部自动回复',async()=>{await save({action:'pauseReplies'}); sync()})
+  for (const [id,label] of Object.entries(channels)) {
+    toggle(panes.get(id),id,label+'接话')
+    blocked.set(id,el(panes.get(id),'small'))
+  }
   function sync() {
     if (savedSleep !== state.profile.routine.sleep) {
       if (bedtime.value+'-'+wake.value === savedSleep) [bedtime.value,wake.value] = state.profile.routine.sleep.split('-')
       savedSleep = state.profile.routine.sleep
     }
     for (const [id,button] of switches) button.setAttribute('aria-pressed',String(Boolean(state.profile.activity[id])))
-    const paused = ['tieba','bili'].filter(id=>state.profile.activity[id] && !state.profile.platforms[id].drafts)
-    blocked.textContent = paused.length ? paused.map(id=>channels[id]).join('、')+'已关闭发言草稿，自动接话暂停。' : ''
-    blocked.hidden = !paused.length
+    for (const [id,line] of blocked) {
+      const paused=state.profile.activity[id] && state.profile.platforms[id]?.drafts===false
+      line.textContent=paused?'发言草稿已关闭，自动接话暂停。':''
+      line.hidden=!paused
+    }
     const edited = values()
     const next = state.profile.routine
     if (Object.keys(inputs).some(key=>edited[key] !== baseline[key] && next[key] !== baseline[key] && next[key] !== edited[key])) {
@@ -89,13 +118,15 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     baseline = next
   }
   sync()
-  const log = section('运行记录')
+  const log = panes.get('bili')
   const date = field(log,'查看 B 站作息（北京时间）',today(),10,'date')
   const rounds = el(log,'div')
-  const recent = el(log,'details')
-  recent.className = 'sw-task-config'
-  el(recent,'summary','最近巡检与接话')
-  const events = el(recent,'div')
+  for (const id of Object.keys(channels)) {
+    const recent=el(panes.get(id),'details')
+    recent.className='sw-task-config'
+    el(recent,'summary','最近运行记录')
+    events.set(id,el(recent,'div'))
+  }
   let request = 0
   async function refresh() {
     const day = date.value
@@ -103,19 +134,29 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     if (!day) return
     const data = await callStatus(day)
     if (!log.isConnected || ticket !== request || date.value !== day) return
+    stateLine.textContent=(data.presence.asleep?'睡眠中 · '+clock.format(data.presence.changesAt)+' 起床':'清醒中 · '+clock.format(data.presence.changesAt)+' 入睡')+'（北京时间）'
+    rules.replaceChildren()
+    for (const action of data.actions) {
+      const row=el(rules,'p')
+      el(row,'strong',action.group+' · '+action.label)
+      el(row,'small',action.rules.join('、')+(action.blocked?(data.presence.asleep?' · 睡眠中':' · 待满足「'+action.blocked+'」'):''))
+    }
     rounds.replaceChildren()
     const slots = new Map(data.agenda.map(slot=>[slot.id,slot]))
     for (const row of data.rounds) slots.set(row.id,row)
     for (const slot of [...slots.values()].sort((a,b)=>a.wake-b.wake)) {
-      const info = slot.status || (!state.profile.activity.roam ? '后台浏览已暂停' : slot.wake>Date.now() ? '计划醒来' : '暂无执行记录')
+      const info = slot.status || (!state.profile.activity.roam ? '后台浏览已暂停' : slot.wake>Date.now() ? '计划选片' : '暂无执行记录')
       el(rounds,'p',clock.format(slot.wake)+' · '+info)
     }
     if (!slots.size) el(rounds,'p','这一天没有作息记录。')
-    events.replaceChildren()
-    const jobs = data.jobs.map(j=>({at:j.at,label:j.id==='roam'?'贴吧浏览':(channels[j.id] || j.id)+'巡检',status:j.status}))
-    const sends = data.replies.map(r=>({at:r.at,label:(channels[r.channel] || r.channel)+'接话',status:r.state}))
-    for (const row of [...jobs,...sends].sort((a,b)=>b.at-a.at)) el(events,'p',dated.format(row.at)+' · '+row.label+' · '+row.status)
-    if (!jobs.length && !sends.length) el(events,'p','暂无巡检或接话记录。')
+    const jobs = data.jobs.map(j=>({id:j.id==='roam'?'tieba':j.id,at:j.at,label:j.id==='roam'?'逛帖':'巡检',status:j.status}))
+    const sends = data.replies.map(r=>({id:r.channel,at:r.at,label:'接话',status:r.state}))
+    for (const [id,box] of events) {
+      box.replaceChildren()
+      const rows=[...jobs,...sends].filter(r=>r.id===id).sort((a,b)=>b.at-a.at)
+      for (const r of rows) el(box,'p',dated.format(r.at)+' · '+r.label+' · '+r.status)
+      if (!rows.length) el(box,'small','暂无运行记录。')
+    }
   }
   date.onchange=()=>{rounds.replaceChildren(); refresh().catch(err=>{if(log.isConnected) status.textContent=err.message})}
   return {sync,refresh}
@@ -137,8 +178,12 @@ export function mountJournal({el,section,control,field,call,status,initialDay,in
       card.dataset.item = key(row)
       const heading = el(card,'summary')
       const level=row.video?.level
-      el(heading,'small',[clock.format(row.at),channels[row.platform] || row.platform,row.discovered && '发现',level || (row.manual && '读过页面'),row.discussed && '私聊聊过',row.share && '主动分享'].filter(Boolean).join(' · '))
+      const origin={background:'后台',chat:'私聊',manual:'手动'}
+      const times=[[row.discoveredAt,(origin[row.origin] || '')+'发现'],[row.video?.at,(origin[row.video?.origin] || '')+'观影笔记'],
+        [row.manualAt,'手动打开或阅读'],[row.discussedAt,'私聊提到'],[row.share?.at,'生成分享']].filter(([at])=>Number.isFinite(at)).sort((a,b)=>b[0]-a[0])
+      el(heading,'small',[channels[row.platform],clock.format(row.at)+' '+(times[0]?.[1] || '活动'),level].filter(Boolean).join(' · '))
       el(heading,'strong',row.title)
+      if (times.length>1) el(card,'small',times.map(([at,label])=>clock.format(at)+' '+label).join(' · '))
       const video = row.video
       if (row.summary || video?.summary || row.description) el(card,'p',row.summary || video?.summary || row.description)
       if (row.opinion) el(card,'p','鲸鱼的看法 · '+row.opinion)

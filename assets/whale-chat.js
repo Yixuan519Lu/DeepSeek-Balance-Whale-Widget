@@ -166,7 +166,7 @@ function createConversation() {
       schedule(page)
     } catch (err) {
       if (ticket===generation) {
-        if (share && pendingShare===share && err.status===404) pendingShare=undefined
+        if (share && pendingShare===share && (err.status===404 || err.status===409)) pendingShare=undefined
         status.textContent = err.message
         if (dialog.open) refreshTimer = setTimeout(()=>restore(false,enter,true),15000)
       }

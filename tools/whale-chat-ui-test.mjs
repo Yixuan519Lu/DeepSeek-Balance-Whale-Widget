@@ -290,6 +290,13 @@ async function exercise() {
   await wait('legacy journal link selects day and item',()=>fromSettings.querySelector('details[data-item="bili/BV1234567892"][open]'))
   openFromLink('后台与聊天')
   await wait('legacy tasks link',()=>button(fromSettings,'自动逛贴吧和 B 站'))
+  const panels=fromSettings.querySelector('.sw-task-picker')
+  button(panels,'贴吧').click()
+  if (!visible(button(fromSettings,'贴吧接话')) || visible(button(fromSettings,'B 站接话'))) throw Error('platform settings not isolated')
+  button(panels,'作息').click()
+  if (!visible(button(fromSettings,'保存睡眠作息'))) throw Error('global sleep controls missing')
+  button(panels,'B 站').click()
+  await wait('registered whale actions',()=>fromSettings.querySelector('.sw-action-list')?.textContent.includes('鲸鱼清醒'))
   if (fromSettings.querySelector('[data-item]') || fromSettings.querySelector('input[type=password]')) throw Error('task settings included content or credentials')
   fromSettings.querySelector('.sw-task-config').open=true
   const ownerInput = () => [...fromSettings.querySelectorAll('label')].find(node=>node.textContent.includes('主人 B 站 UID')).querySelector('input')
@@ -402,7 +409,7 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
       return report
     },
   }
-  const settings = settingsHandler({ store: profile, activity, life, readBody, cleanReadings:readingCleanup(dir), accounts: connections({ resolve: async () => null }, async () => '') })
+  const settings = settingsHandler({ store: profile, activity, life, readBody,now:()=>chatTime, cleanReadings:readingCleanup(dir), accounts: connections({ resolve: async () => null }, async () => '') })
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
     '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/whale-activity.js':'whale-activity.js', '/dsh-whale/persona-markdown.js':'persona-markdown.js', '/dsh-whale/social-browser.js': 'social-browser.js' }
   const result = Promise.withResolvers()

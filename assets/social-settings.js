@@ -26,6 +26,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
   let current = tabName(initialTab)
   let state
   let taskView, journalView
+  let interestLines
   let settingsChanged = false
   let personaView
   let signatureRevision = 0
@@ -82,6 +83,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
   async function save(change) {
     const result = await call({ ...change, revision: state.profile.revision })
     state.profile = result.profile
+    if (change.action==='chatSleep') document.dispatchEvent(new Event('dsh-whale:presence-changed'))
     if (change.action === 'persona' || change.action === 'personaDocument') {
       document.dispatchEvent(new CustomEvent('dsh-whale:speaker', {
         detail: { name: result.profile.persona.name, revision: result.profile.revision },
@@ -147,12 +149,13 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     })
   }
   function browsing() {
+    interestLines=new Map()
     for (const [id, info] of Object.entries(state.connections.platforms)) {
       const prefs = state.profile.platforms[id]
       const group = section(info.label)
-      const interests = field(group, '优先浏览的关键词（逗号分隔）', prefs.interests, 160)
+      const interests = field(group, '手动优先关键词（逗号分隔）', prefs.interests, 160)
       const learned = state.learned?.[id] || []
-      el(group, 'small', learned.length ? '从阅读中学到：' + learned.join('、') : '读过帖子或视频后，这里会显示鲸鱼逐渐形成的兴趣。')
+      interestLines.set(id,el(group,'small',interestText(learned)))
       const wrap = el(group, 'label')
       const drafts = el(wrap, 'input')
       drafts.type = 'checkbox'
@@ -160,6 +163,9 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
       wrap.append(' 允许生成和编辑' + info.scope + '草稿；关闭后也会暂停本平台的自动接话')
       control(group, '保存' + info.label + '偏好', () => save({ action: 'platform', platform: id, interests: interests.value, drafts: drafts.checked }))
     }
+  }
+  function interestText(words=[]) {
+    return words.length?'近期学到的兴趣 · '+words.join('、'):'近期学到的兴趣会随阅读更新。'
   }
   function credentialField(group,name) {
     const item = state.connections.chat[name]
@@ -247,7 +253,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     render()
   }
   function render() {
-    taskView = journalView = personaView = null
+    taskView = journalView = personaView = interestLines = null
     nav.replaceChildren()
     page.replaceChildren()
     status.textContent=''
@@ -281,6 +287,14 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
   status.textContent = '正在读取设置…'
   reload().catch(err => { if (!lifetime.signal.aborted) { status.textContent = err.message; control(nav, '重试', reload) } })
   watchSnapshots(async () => {
+    if (interestLines && root.isConnected) {
+      const active=interestLines
+      try {
+        const data=await settingsRequest(settingsUrl+'?view=interests',null,lifetime.signal)
+        if (interestLines===active) for (const [id,line] of active) line.textContent=interestText(data.learned?.[id])
+      } catch { /* Keep the current labels and the owner's draft. */ }
+      return
+    }
     if (personaView && root.isConnected) {
       const active = personaView
       const revision = signatureRevision

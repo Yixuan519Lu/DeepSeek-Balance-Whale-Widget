@@ -10,6 +10,7 @@ import { socialHandler } from '../lib/social.mjs'
 import { connections, settingsHandler } from '../lib/whale-connections.mjs'
 
 function createStore(t) {
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-04T12:00:00+08:00')})
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-profile-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   return { store: profileStore(dir), dir }

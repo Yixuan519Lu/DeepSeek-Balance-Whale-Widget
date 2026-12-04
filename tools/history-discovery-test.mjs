@@ -136,6 +136,7 @@ test('older SQLite tables upgrade in place and keep more than forty readings and
 })
 
 test('actual reads change ranking, source selection and exploration with independent QQ group histories', async t => {
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-04T12:00:00+08:00')})
   const { profile, activity } = fixture(t)
   let now = Date.now()
   const video = { bvid: 'BV1234567890', title: '天文望远镜', desc: '星空' }

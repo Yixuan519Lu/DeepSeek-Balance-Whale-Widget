@@ -8,6 +8,7 @@ for (const platform of ['tieba', 'bili']) {
     const calls = []
     let key
     const handler = socialHandler({
+      now:()=>Date.parse('2026-12-04T12:00:00+08:00'),
       resolveKey: async () => key,
       readBody: req => req.body,
       request: async (url, options) => {

@@ -13,6 +13,7 @@ import { qqAdapter, qqCallback } from '../lib/qq-messages.mjs'
 import { tiebaAdapter } from '../lib/tieba-messages.mjs'
 
 function fixture(t) {
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-04T12:00:00+08:00')})
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'whale-activity-test-'))
   const profile = profileStore(dir)
   const store = activityStore(dir)
@@ -65,6 +66,9 @@ test('daily signature uses persona and recent readings once per Beijing day acro
     await refresh()
     assert.equal(calls, 1)
     time++
+    await refresh()
+    assert.equal(calls,1,'sleeping across midnight does not spend the new day’s call')
+    time+=8*3600000
     fail = true
     await assert.rejects(refresh(), /HTTP 502/)
     await otherHost()

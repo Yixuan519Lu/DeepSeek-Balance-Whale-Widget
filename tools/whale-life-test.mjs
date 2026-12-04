@@ -192,6 +192,21 @@ test('no key stores ordinary recommendations and does not reread them each slot'
   assert.equal(f.context.posts[0].bvid,ids[2])
 })
 
+test('a scheduled Bilibili viewing that reaches bedtime leaves no viewing, diary or share',async t=>{
+  const f=fixture(t)
+  f.enable()
+  f.update({action:'routine',...f.profile.read().routine,windows:'22:45-23:59'})
+  f.context.time=f.life.schedule(day).agenda[0].wake
+  assert.ok(f.context.time<Date.parse(day+'T23:00:00+08:00'))
+  f.context.gather=async id=>{f.context.time=Date.parse(day+'T23:49:00+08:00');return sample(id)}
+  await f.life.tick()
+  await f.life.tick()
+  assert.deepEqual(f.life.book(day).entries,[])
+  assert.deepEqual(f.life.book(day).shares,[])
+  assert.deepEqual(f.context.posts,[])
+  assert.equal(f.context.calls.length,1,'only selection happened while awake')
+})
+
 test('three windows produce at most two inbox recommendations; manual watches never enqueue a delivery',async t=>{
   const f=fixture(t)
   f.enable('')
