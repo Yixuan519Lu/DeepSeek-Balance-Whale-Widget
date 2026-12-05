@@ -87,7 +87,7 @@ test('only the owner can browse either platform or access this group’s diary',
   assert.match(sent.at(-1).text, /纸飞机/)
   assert.doesNotMatch(sent.at(-1).text, /DSH 私人记录|别群记录/)
   await say('leader', '一起聊聊')
-  assert.deepEqual(prompts.at(-1).tools.map(tool => tool.function.name), ['choose_video','discuss_video','search_topic', 'browse_feed', 'today_readings'])
+  assert.deepEqual(prompts.at(-1).tools.map(tool => tool.function.name), ['browse_game_chart','choose_video','discuss_video','search_topic', 'browse_feed', 'today_readings'])
   assert.doesNotMatch(JSON.stringify(prompts.at(-1)), /DSH 私人记录|别群记录|当前设置/)
 })
 

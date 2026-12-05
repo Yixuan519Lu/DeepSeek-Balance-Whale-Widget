@@ -1,6 +1,6 @@
 {
   "name": "dsh-whale-widget",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "private": true,
   "description": "社牛鲸鱼是 DSH Web 的小鲸鱼挂件，支持和鲸鱼聊天、逛贴吧和 B 站、管理自动接话，以及查看 DeepSeek 余额。",
   "keywords": [
