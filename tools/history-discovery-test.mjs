@@ -135,7 +135,7 @@ test('older SQLite tables upgrade in place and keep more than forty readings and
   try { assert.equal(db.prepare('SELECT count(*) AS n FROM signature_history').get().n, 2) } finally { db.close() }
 })
 
-test('actual reads change ranking, source selection and exploration with independent QQ group histories', async t => {
+test('only reviewed interests steer personal feeds; exploration and QQ histories stay independent', async t => {
   t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-04T12:00:00+08:00')})
   const { profile, activity } = fixture(t)
   let now = Date.now()
@@ -143,22 +143,32 @@ test('actual reads change ranking, source selection and exploration with indepen
   const other = { bvid: 'BV1234567891', title: '钢琴音乐' }
   const similar = { bvid: 'BV1234567892', title: '天文摄影与望远镜' }
   const urls = []
+  let roll=0.5
   const browse = feedReader(async url => {
     urls.push(new URL(url))
     if (url.includes('baidu.com')) return Response.json({ data: { forum: { name: new URL(url).searchParams.get('kw') }, thread_list: [{ tid: 42, title: '镜头对比' }] } })
     if (url.includes('/archive/related')) return Response.json({ code: 0, data: [video] })
     return Response.json({ code: 0, data: { item: [other, video, similar] } })
-  }, { activity, profile, now: () => now })
+  }, { activity, profile, now: () => now, random:()=>roll })
   const first = await browse('bili')
   assert.equal(first[0].id, other.bvid)
   profile.recordRead('bili', first[1])
+  assert.equal((await browse('bili'))[0].id,other.bvid)
+  assert.deepEqual(browse.learned('bili'),[])
+  const tag={topic:'天文',reason:'想再用星图辨认星座。'}
+  const rows=[video,{...video,bvid:'BV1234567893'}].map(v=>({source:'video',id:v.bvid,title:v.title,forum:'',at:now,version:'fixture',auto:true}))
+  activity.interests.commit(rows,rows.map(()=>[tag]),()=>rows,now)
   assert.equal((await browse('bili'))[0].id, similar.bvid)
   assert.equal(urls.length, 1)
   now += 61000
   await browse('bili')
-  assert.equal(urls.at(-1).searchParams.get('bvid'), video.bvid)
-  for (let i = 0; i < 2; i++) { now += 61000; await browse('bili') }
+  assert.ok(rows.some(r=>r.id===urls.at(-1).searchParams.get('bvid')))
+  roll=0.19
+  const exploratory=await browse.forRoam('bili')
+  assert.equal(exploratory.explore,true)
+  assert.deepEqual(exploratory.items.map(i=>i.id),[other.bvid])
   assert.match(urls.at(-1).pathname, /feed\/rcmd/)
+  roll=0.20
   const group = { appId: '42', group: 'one' }
   await browse('bili', group)
   assert.match(urls.at(-1).pathname, /feed\/rcmd/)
@@ -168,7 +178,7 @@ test('actual reads change ranking, source selection and exploration with indepen
   assert.equal(urls.at(-1).searchParams.get('bvid'), other.bvid)
   profile.recordRead('tieba', { id: '28', topic: '摄影', title: '摄影镜头入门' })
   await browse('tieba')
-  assert.equal(urls.at(-1).searchParams.get('kw'), '摄影')
+  assert.notEqual(urls.at(-1).searchParams.get('kw'), '摄影')
   const old = { platform: 'bili', id: 'old', title: '吉他', at: now - 91 * 86400000 }
   assert.deepEqual(readingInterests('bili', '', [old], [], now).learned, [])
 })

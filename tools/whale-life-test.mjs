@@ -20,7 +20,8 @@ function sample(bvid) {
 function interpretation() {
   return {summary:'介绍冬季大三角。',diary:'今天我学会了认星。',reflection:'下次想比较同一片星空。',
     marks:[{kind:'字幕',index:0,note:'十二秒处介绍了三颗星。'},{kind:'字幕',index:200,note:'不存在'}],
-    topic:'天文',insight:'可以用星星辨认季节。',score:5,share:'这段教你找到冬季大三角。'}
+    topic:'天文',insight:'可以用星星辨认季节。',memory:'喜欢用不同的星图核对星空。',
+    interestCandidates:[{topic:'冬季认星',reason:'下次想跟着三颗星找星座。',markIndex:0},{topic:'无依据的主题',reason:'没有对应字幕',markIndex:1}],score:5,share:'这段教你找到冬季大三角。'}
 }
 function fixture(t) {
   const dir = mkdtempSync(path.join(os.tmpdir(),'whale-life-'))
@@ -44,8 +45,7 @@ function fixture(t) {
         if (prompt.includes('"index":')) {
           context.selections.push(JSON.parse(messages[1].content))
           answer={index:0}
-        } else if (prompt.includes('归纳鲸鱼自己的长期偏好')) answer={memory:'喜欢用不同的星图核对星空。'}
-        else if (prompt.includes('回答具体问题')) answer={answer:'字幕 0:12 提到了冬季大三角。'}
+        } else if (prompt.includes('回答具体问题')) answer={answer:'字幕 0:12 提到了冬季大三角。'}
         else answer=await context.interpret(messages)
         return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]})
       }})
@@ -89,6 +89,7 @@ test('two scheduled readings survive restart and produce a sourced memory and tw
   assert.equal(book.entries[0].diary,interpretation().diary)
   assert.equal(book.entries[0].reflection,interpretation().reflection)
   assert.deepEqual(book.entries[0].marks.map(m=>m.at),[12])
+  assert.deepEqual(f.store.report(ids[0]).interestCandidates,[{topic:'冬季认星',reason:'下次想跟着三颗星找星座。',evidence:'十二秒处介绍了三颗星。'}])
   assert.equal(book.entries[0].transcript,undefined)
   assert.match(watchText(f.store.report(ids[0])),/字幕 0:12/)
   assert.equal(book.shares[0].status,'平台已接收')
@@ -101,6 +102,7 @@ test('two scheduled readings survive restart and produce a sourced memory and tw
   await f.life.tick()
   book=f.life.book(day)
   assert.equal(book.entries.length,2)
+  assert.equal(f.context.calls.length,4) // One selection and one deep read for each video.
   assert.equal(book.memories[0].count,2)
   assert.deepEqual(book.memories[0].sources.map(s=>s.bvid),[ids[1],ids[0]])
   assert.deepEqual(book.rounds.map(r=>r.status),['已记入手账','已记入手账'])

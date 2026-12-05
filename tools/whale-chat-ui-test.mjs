@@ -352,6 +352,20 @@ async function exercise() {
   if (JSON.stringify(localStorage).includes('fixture-ui-secret') || JSON.stringify(localStorage).includes('b'.repeat(32))) throw Error('credentials in browser storage')
   button(fromSettings,'浏览与发言').click()
   const topics=()=>fromSettings.querySelector('input[type=text]')
+  const detail=fromSettings.querySelector('.sw-interest-detail')
+  detail.open=true
+  await wait('interest has reasons and original reading links',()=>detail.textContent.includes('想再试一次纸翼折法') &&
+    detail.querySelectorAll('a[href^="https://tieba.baidu.com/p/"]').length===2)
+  topics().value='飞行笔记'
+  topics().dispatchEvent(new Event('input'))
+  button(detail,'忽略这项兴趣').click()
+  await wait('interest hidden',()=>button(detail,'恢复「纸翼折法」'))
+  if (topics().value!=='飞行笔记' || detail.querySelector('a')) throw Error('hiding an interest lost draft or left sources visible')
+  button(detail,'恢复「纸翼折法」').click()
+  await wait('interest restored',()=>button(detail,'加入手动优先词'))
+  button(detail,'加入手动优先词').click()
+  if (topics().value!=='飞行笔记，纸翼折法') throw Error('pinning interest erased the draft')
+  if ((await (await fetch('/dsh-whale/social-settings.json?view=settings')).json()).profile.platforms.tieba.interests.includes('纸翼折法')) throw Error('interest pinned before saving the draft')
   topics().value='纸飞机草稿'
   topics().dispatchEvent(new Event('input'))
   const allow=fromSettings.querySelector('input[type=checkbox]')
@@ -499,6 +513,9 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   activity.registerQQ({ appId: '42', group: 'group1', member: 'member1', at: Date.now() }, '鲸友')
   const readBody = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks).toString() }
   let chatTime = Date.parse(today+'T12:00:00+08:00')
+  const interestReadings=['manual','background'].map((source,i)=>({source,id:String(201+i),version:'v1',at:chatTime-60000*(i+1),
+    title:'纸翼试飞 '+i,forum:'纸飞机',auto:source==='background'}))
+  activity.interests.commit(interestReadings,interestReadings.map(()=>[{topic:'纸翼折法',reason:'想再试一次纸翼折法'}]),()=>interestReadings,chatTime)
   const chat = chatHandler({ profile, activity, readBody, now:()=>chatTime, random:()=>0.9, resolveKey: async () => 'fixture',
     browse: async () => [{ id: '42', title: '纸飞机', description: '测试摘录', url: 'https://tieba.baidu.com/' }],
     request: async (_, { body }) => completion(fixtureReply(JSON.parse(body))),
@@ -521,7 +538,8 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
     ++identityChecks
     return Response.json({code:0,data:{isLogin:true,mid:42,uname:'蓝鲸测试号'}})
   },profile)
-  const settings = settingsHandler({ store: profile, activity, life, readBody,now:()=>chatTime, cleanReadings:readingCleanup(dir),accounts })
+  const settings = settingsHandler({ store: profile, activity, life, readBody,now:()=>chatTime, cleanReadings:readingCleanup(dir),accounts,
+    learned:id=>activity.interests.topics(id,chatTime).map(t=>t.topic) })
   const restingFeed=socialHandler({profile,now:()=>chatTime,readBody,request:()=>assert.fail('external feed request during sleep')})
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',
     '/dsh-whale/social-ui.js': 'social-ui.js', '/dsh-whale/social-ui.css': 'social-ui.css', '/dsh-whale/whale-personality.js':'whale-personality.js', '/dsh-whale/whale-activity.js':'whale-activity.js', '/dsh-whale/persona-markdown.js':'persona-markdown.js', '/dsh-whale/social-browser.js': 'social-browser.js' }

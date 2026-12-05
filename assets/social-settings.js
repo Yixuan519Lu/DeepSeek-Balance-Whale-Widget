@@ -190,7 +190,51 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
       const group = section(info.label)
       const interests = field(group, '手动优先关键词（逗号分隔）', prefs.interests, 160)
       const learned = state.learned?.[id] || []
-      interestLines.set(id,el(group,'small',interestText(learned)))
+      const details=el(group,'details')
+      details.className='sw-interest-detail'
+      const line=el(details,'summary',interestText(learned))
+      const evidence=el(details,'div')
+      let snapshot,ticket=0
+      async function refreshEvidence(change) {
+        const seq=++ticket
+        const data=change?await write({action:'interestVisibility',platform:id,...change}):await call({action:'interestDetails',platform:id})
+        if (seq!==ticket || !details.isConnected) return
+        line.textContent=interestText(data.topics.map(t=>t.topic))
+        const next=JSON.stringify(data)
+        if (snapshot===next) return
+        snapshot=next
+        evidence.replaceChildren()
+        if (!data.topics.length) el(evidence,'small','有两条不同作品支持、且至少一次由鲸鱼自己选读，兴趣才会出现在这里。')
+        for (const t of data.topics) {
+          const row=el(evidence,'article')
+          el(row,'strong',t.topic)
+          el(row,'p',t.reason)
+          el(row,'small',t.count+' 条阅读依据 · 最近自己挑选于 '+verificationTime.format(t.lastAutoAt)+'（北京时间）')
+          for (const s of t.sources) {
+            const p=el(row,'p'),url=id==='bili' && /^BV[a-zA-Z0-9]{10}$/.test(s.id)?'https://www.bilibili.com/video/'+s.id+'/':
+              id==='tieba' && /^\d+$/.test(s.id)?'https://tieba.baidu.com/p/'+s.id:''
+            const label=(s.auto?'自己挑的 · ':'读过 · ')+s.title
+            if (!url) p.textContent=label
+            else { const a=el(p,'a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer' }
+          }
+          control(row,'加入手动优先词',()=>{
+            const words=new Set(interests.value.split(/[,，、\n]/u).map(k=>k.trim()).filter(Boolean))
+            words.add(t.topic)
+            const value=[...words].join('，')
+            if (value.length>interests.maxLength) throw Error('优先词过长，请先精简。')
+            interests.value=value
+            interests.dispatchEvent(new Event('input'))
+            status.textContent='已加入输入框，保存本平台偏好后生效。'
+          })
+          control(row,'忽略这项兴趣',()=>refreshEvidence({topic:t.topic,hidden:true}))
+        }
+        for (const topic of data.hidden) control(evidence,'恢复「'+topic+'」',()=>refreshEvidence({topic,hidden:false}))
+      }
+      details.ontoggle=()=>{if (details.open) refreshEvidence().catch(err=>{if(details.isConnected) status.textContent=err.message})}
+      interestLines.set(id,async words=>{
+        line.textContent=interestText(words)
+        if (details.open) await refreshEvidence()
+      })
       const wrap = el(group, 'label')
       const drafts = el(wrap, 'input')
       drafts.type = 'checkbox'
@@ -209,7 +253,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     }
   }
   function interestText(words=[]) {
-    return words.length?'近期学到的兴趣 · '+words.join('、'):'近期学到的兴趣会随阅读更新。'
+    return words.length?'最近喜欢 · '+words.join('、'):'最近喜欢 · 正在积累阅读依据'
   }
   function credentialField(group,name) {
     const item = state.connections.chat[name]
@@ -387,7 +431,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
       const active=interestLines
       try {
         const data=await settingsRequest(settingsUrl+'?view=interests',null,lifetime.signal)
-        if (interestLines===active) for (const [id,line] of active) line.textContent=interestText(data.learned?.[id])
+        if (interestLines===active) for (const [id,update] of active) await update(data.learned?.[id])
       } catch { /* Keep the current labels and the owner's draft. */ }
       return
     }

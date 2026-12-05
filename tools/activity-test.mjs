@@ -104,7 +104,7 @@ test('idle by default, roaming persists, ranks items and coalesces simultaneous 
     return Response.json(url.includes('bilibili') ? {code:0,data:{item:[
       {bvid:'BV1234567890',title:'other'}, {bvid:'BV1234567891',title:'cats'},
     ]}} : {data:{thread_list:[{tid:42,title:'hello'}]}})
-  })
+  },{profile,activity:store,random:()=>0.8})
   const runner = activityRunner({profile,store,browse,adapters:{}})
   try {
     await runner.tick()
