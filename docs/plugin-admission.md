@@ -27,6 +27,8 @@ DSH 安装一个社牛鲸鱼包。包内功能按游戏、聊天、实用工具�
 
 ## 提交测试证据
 
+逐轮猜谜游戏可给命令声明 `presentation: 'scorecard'`，并在 `controls` 中指定 `label`、`placeholder` 和 `submit`。面板打开时以空输入恢复进度。命令通过 `round(transition)` 在当前个人或群范围内原子地读写一局；同步回调返回 `{state, result}`，只读时仅返回 `result`。结果由提供给鲸鱼的 `summary` 和用户可见的 `board` 组成，线索和文案由游戏模块生成。面板直接显示程序判定，聊天转述后附准确线索。谜底只留在服务端存档。[猜宝可梦实现](../lib/plugins/pokedex.mjs)
+
 新增插件须提供 `tools/<id>-plugin-test.mjs`（文件名中的下划线改为连字符），覆盖该插件实际的玩法、异常及资源边界。再提供 `tools/fixtures/plugins/<id>-cases.mjs`，用默认导出的数组为每个命令提供确定的输入、预期材料、外部请求次数和模拟接口。例如：
 
 ```js

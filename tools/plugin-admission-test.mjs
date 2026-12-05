@@ -32,7 +32,7 @@ async function checkExamples(plugin,cases,{store,actions,dispatch,options,activi
     let calls=0
     const request=async(...args)=>{calls++;assert.ok(c.request,'unexpected external request');return c.request(...args)}
     const execute=()=>actions.run(action,check=>dispatch({name:c.command,input:c.input},{
-      request,check,day:'2026-12-05',at:noon,options:options(store.read(),plugin.id),collectionFor:id=>activity.collection(id,'private')
+      request,check,day:'2026-12-05',at:noon,options:options(store.read(),plugin.id),collectionFor:id=>activity.collection(id,'private'),updateRound:(id,fn)=>activity.updateRound(id,'private',fn)
     }))
     toggle(store,plugin.id,false)
     assert.throws(execute)
@@ -78,6 +78,7 @@ test('invalid, conflicting and implicitly activated candidates fail admission',(
     {commands:[]},{commands:[{...example.commands[0],name:'browse_feed'}]},
     {commands:[{...example.commands[0],audiences:['private','qq-member']}]},
     {commands:[{...example.commands[0],choices:[]}]},{commands:[{...example.commands[0],choices:['蓝色','蓝色']}]},
+    {commands:[{...example.commands[0],presentation:'scorecard'}]},
     {fields:[{key:'mode',type:'select',label:'海岸',choices:['东岸'],default:'西岸'}]},
     {jobs:[{...example.jobs[0],enabledBy:'shore'}]},{jobs:[{...example.jobs[0],intervalMinutes:0}]},
   ]) assert.throws(()=>buildCatalog([...plugins,{...example,...bad}]),/插件/)

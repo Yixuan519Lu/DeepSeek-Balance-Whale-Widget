@@ -291,7 +291,37 @@ async function exercise() {
   menu.click()
   if (!home()) throw Error('reopened menu did not reset')
   button(menuBox, '小鲸鱼设置').click()
-  const firstSettings = await wait('open settings directly', () => document.querySelector('dialog[data-whale-settings][open]'))
+  let firstSettings = await wait('open settings directly', () => document.querySelector('dialog[data-whale-settings][open]'))
+  const puzzleCard=await wait('puzzle settings',()=>button(firstSettings,'猜宝可梦'))
+  if (button(menuBox,'猜宝可梦')) throw Error('puzzle enabled before opt-in')
+  puzzleCard.click()
+  button(firstSettings,'启用插件').click()
+  await wait('puzzle admitted to games menu',()=>button(menuBox,'猜宝可梦'))
+  tap(firstSettings,true)
+  async function openPuzzle() {
+    context();button(quick,'游玩吧').click()
+    button(menuBox,'猜宝可梦').click()
+    return wait('puzzle ready',()=>{
+      const d=document.querySelector('dialog[data-whale-command][open]')
+      return d && button(d,'猜一只') && !button(d,'猜一只').disabled && d
+    })
+  }
+  let puzzle=await openPuzzle()
+  puzzle.querySelector('input').value='Pikachu'
+  button(puzzle,'猜一只').click()
+  await wait('nine exact clues rendered',()=>puzzle.querySelectorAll('dl dt').length===9)
+  if (!puzzle.querySelector('dl').textContent.includes('谜底更高 ↑') || puzzle.textContent.includes('喷火龙')) throw Error('missing clue or leaked answer')
+  tap(puzzle,true)
+  puzzle=await openPuzzle()
+  if (!puzzle.textContent.includes('第 1 猜 · 皮卡丘')) throw Error('lost puzzle history')
+  puzzle.querySelector('input').value='噴火龍'
+  button(puzzle,'猜一只').click()
+  await wait('solved puzzle',()=>puzzle.querySelector('[role=status]').textContent.includes('猜中了，就是喷火龙'))
+  button(puzzle,'下一题').click()
+  await wait('fresh puzzle',()=>puzzle.querySelectorAll('dl dt').length===0 && puzzle.textContent.includes('已猜 0/10'))
+  tap(puzzle,true)
+  menu.click();button(menuBox,'小鲸鱼设置').click()
+  firstSettings=await wait('settings after playing quiz',()=>document.querySelector('dialog[data-whale-settings][open]'))
   const sample=await wait('new game admitted',()=>button(firstSettings,'赶海拾贝'))
   if (button(menuBox,'赶海拾贝')) throw Error('new game enabled by default')
   sample.click()
@@ -545,6 +575,7 @@ async function exercise() {
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-chat-browser-'))
   const profile = profileStore(dir), activity = activityStore(dir)
+  activity.updateRound('pokedex','private',()=>({state:{target:6,range:'全国图鉴',guesses:[]}}))
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
   activity.claimSignature(today)
   activity.saveSignature(today, '纸飞机顺着海风飞。')

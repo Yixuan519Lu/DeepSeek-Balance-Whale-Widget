@@ -401,6 +401,7 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
 
     for (const need of ['lib/index.js', 'lib/accounting.mjs', 'lib/social.mjs', 'lib/whale-plugins.mjs',
       ...fs.readdirSync(path.join(ROOT,'lib/plugins')).filter(f=>f.endsWith('.mjs')).map(f=>'lib/plugins/'+f),
+      'lib/data/pokemon-dex.json', 'lib/data/POKEAPI-LICENSE.md',
       'lib/whale-persona.mjs', 'lib/reading-cleanup.mjs', 'lib/reading-journal.mjs', 'lib/social-platforms.mjs', 'lib/whale-connections.mjs', 'lib/whale-profile.mjs',
       'lib/social-activity.mjs', 'lib/social-messages.mjs', 'lib/qq-messages.mjs', 'lib/qq-permissions.mjs', 'lib/qq-group-chat.mjs', 'lib/tieba-messages.mjs', 'lib/tieba-inbox.py',
       'lib/settings-client.js', 'assets/social-settings.js', 'assets/social-ui.js', 'assets/whale-personality.js', 'assets/whale-activity.js', 'assets/persona-markdown.js', 'SOUL.md', 'assets/social-ui.css', 'assets/social-browser.js',

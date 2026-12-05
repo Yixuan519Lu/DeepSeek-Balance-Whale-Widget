@@ -564,6 +564,12 @@ export function openPlugin(plugin) {
   if (existing) {existing.focus();return}
   const {dialog,show}=whaleDialog('whaleCommand',plugin.name)
   const lifetime=new AbortController()
+  if (plugin.presentation==='scorecard') {
+    openScorecard(dialog,plugin,lifetime.signal)
+    dialog.addEventListener('close',()=>{lifetime.abort();dialog.remove()},{once:true})
+    show()
+    return
+  }
   const form=el(dialog,'form')
   form.className='whale-settings sw-scroll'
   const label=el(form,'label',plugin.description)
@@ -586,4 +592,65 @@ export function openPlugin(plugin) {
   }
   dialog.addEventListener('close',()=>{lifetime.abort();dialog.remove()},{once:true})
   show()
+}
+
+function openScorecard(dialog,plugin,signal) {
+  const panel=el(dialog,'div')
+  panel.className='sw-scroll whale-settings sw-puzzle'
+  const progress=el(panel,'small')
+  const form=el(panel,'form')
+  const label=el(form,'label',plugin.controls.label)
+  const input=el(label,'input')
+  input.placeholder=plugin.controls.placeholder
+  input.maxLength=100
+  const submit=el(form,'button',plugin.controls.submit)
+  submit.type='submit'
+  const next=el(form,'button','下一题')
+  next.type='button';next.hidden=true
+  const message=el(panel,'p')
+  message.setAttribute('role','status')
+  const suggestions=el(panel,'div')
+  const history=el(panel,'div')
+  const guide=el(panel,'details')
+  el(guide,'summary','怎样读线索')
+  const rules=el(guide,'p')
+  let busy=false
+  async function play(value) {
+    if (busy) return
+    busy=true;submit.disabled=next.disabled=true
+    try {
+      const {board}=await settingsRequest(settingsUrl,{action:'playPlugin',command:plugin.command,input:value},signal)
+      if (signal.aborted) return
+      message.textContent=board.caption
+      progress.textContent=[board.range,board.progress].filter(Boolean).join(' · ')
+      rules.textContent=board.rules
+      next.hidden=!board.next
+      label.hidden=submit.hidden=Boolean(board.next)
+      suggestions.replaceChildren()
+      for (const name of board.suggestions) {
+        const choice=el(suggestions,'button',name)
+        choice.type='button';choice.onclick=()=>{input.value=name;input.focus()}
+      }
+      history.replaceChildren()
+      for (const [i,row] of board.history.entries()) {
+        const guess=document.createElement('details')
+        guess.className='sw-comparison';guess.open=row.name===board.focus
+        el(guess,'summary','第 '+(i+1)+' 猜 · '+row.name)
+        const grid=el(guess,'dl')
+        for (const clue of row.clues) {
+          const cell=el(grid,'div')
+          cell.dataset.match=clue.state
+          el(cell,'dt',clue.label)
+          const value=el(cell,'dd',clue.value)
+          el(value,'small',clue.state+(clue.detail?' · '+clue.detail:'')+(clue.direction==='↑'?' · 谜底更高 ↑':clue.direction==='↓'?' · 谜底更低 ↓':''))
+        }
+        history.prepend(guess)
+      }
+      if (!board.suggestions.length && input.value.trim()===value) input.select()
+    } catch(err) {if (!signal.aborted) message.textContent=err.message}
+    finally {busy=false;submit.disabled=next.disabled=false}
+  }
+  form.onsubmit=event=>{event.preventDefault();play(input.value.trim())}
+  next.onclick=()=>{input.value='';play('下一题')}
+  play('')
 }

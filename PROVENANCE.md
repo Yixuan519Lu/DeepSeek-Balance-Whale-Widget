@@ -6,7 +6,8 @@
 
 | 范围 | 许可 |
 |---|---|
-| `lib/`、`cordis.patch.yml`、`package.json`、文档与维护脚本 | **MIT**（见 `LICENSE`） |
+| 本项目的程序代码、配置、文档与维护脚本 | **MIT**（见 `LICENSE`） |
+| `lib/data/pokemon-dex.json` | 名字、属性、世代与种族值从 [PokéAPI CSV 快照](https://github.com/PokeAPI/pokeapi/tree/5787c890a4d0650e4c624bf1d17e5e7286b4500c/data/v2/csv) 整理。发行包附[上游版权、商标声明与许可](lib/data/POKEAPI-LICENSE.md)。 |
 | `icon.png`（插件列表图标） | **不适用 MIT**：与 `assets/` 下的美术素材同属"原样提供"，仅用于标识本插件；不授予再许可，也不声明为原创作品。 |
 | `assets/**`（图片 / 动图 / 音效） | **不适用 MIT**：由维护者提供或使用 AI 工具生成，按 **as-is** 随插件分发，仅用于运行本插件；不授予再许可，也不声明为原创作品。 |
 | `artwork/`（角色原图） | 与对应的角色美术素材适用同一许可范围。 |

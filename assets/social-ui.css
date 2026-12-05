@@ -212,3 +212,14 @@
 .whale-settings .sw-plugin-grid button { display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:10px 12px;text-align:left }
 .whale-settings .sw-plugin-grid small { font-weight:normal;color:#476779 }
 .whale-settings [hidden] {display:none!important}
+.sw-puzzle form {display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-block:10px}
+.sw-puzzle form label {flex:1 1 190px}
+.sw-puzzle form input {display:block;width:100%}
+.sw-puzzle .sw-comparison {margin:8px 0;padding:10px;border:1px solid var(--sw-line);border-radius:10px;background:var(--sw-card)}
+.sw-comparison dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;margin:10px 0 0}
+.sw-comparison dl div {padding:6px 8px;border-inline-start:3px solid #94a7b6;border-radius:6px;background:#f2f5f7;color:#193447}
+.sw-comparison dl div[data-match="命中"] {border-color:#167770;background:#e4f5ee}
+.sw-comparison dl div[data-match="近似"] {border-color:#b27a1c;background:#fff3d8}
+.sw-comparison dt {font-size:.85em}
+.sw-comparison dd {margin:2px 0;font-weight:650}
+.sw-comparison small {display:block;font-size:.78em;font-weight:400}
