@@ -7,14 +7,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-import { chatHandler } from '../lib/whale-chat.mjs'
-import { socialHandler } from '../lib/social.mjs'
+import { stageExample } from './fixtures/stage-plugin.mjs'
 import { chatPresence } from '../lib/whale-routine.mjs'
 import { completion, fixtureReply } from './chat-model-fixture.mjs'
 import { readingCleanup } from '../lib/reading-cleanup.mjs'
-import { connections, settingsHandler } from '../lib/whale-connections.mjs'
-import { profileStore } from '../lib/whale-profile.mjs'
-import { activityStore } from '../lib/social-activity.mjs'
 
 // Runs in Chromium against the packaged widget, both real HTTP handlers, and a simulated feed and model.
 async function exercise() {
@@ -242,7 +238,7 @@ async function exercise() {
   if (!chat.open) throw Error('nested panel dismissed chat')
   await send('查看设置', '我叫圆鲸')
   button(chat, '小鲸鱼设置').click()
-  const qqTab = await wait('settings tabs', () => button(document.querySelector('[data-whale-settings]') || document.body, 'QQ 群权限'))
+  const qqTab = await wait('QQ plugin in chat category', () => button(document.querySelector('[data-whale-settings]') || document.body, 'QQ 群聊'))
   qqTab.click()
   const permissions = await wait('recent QQ contacts', () => {
     const panel = document.querySelector('[data-whale-settings]')
@@ -292,7 +288,47 @@ async function exercise() {
   if (!home()) throw Error('reopened menu did not reset')
   button(menuBox, '小鲸鱼设置').click()
   const firstSettings = await wait('open settings directly', () => document.querySelector('dialog[data-whale-settings][open]'))
+  const sample=await wait('new game admitted',()=>button(firstSettings,'赶海拾贝'))
+  if (button(menuBox,'赶海拾贝')) throw Error('new game enabled by default')
+  sample.click()
+  button(firstSettings,'启用插件').click()
+  await wait('new game enabled',()=>button(firstSettings,'开始游玩') && button(menuBox,'赶海拾贝'))
+  const shore=firstSettings.querySelector('select')
+  shore.value='西岸';shore.dispatchEvent(new Event('change'))
+  await wait('game preference saved',()=>!shore.disabled)
   tap(firstSettings,true)
+  context();button(quick,'游玩吧').click()
+  button(menuBox,'赶海拾贝').click()
+  const game=await wait('dedicated game dialog',()=>document.querySelector('dialog[data-whale-command][open]'))
+  game.querySelector('input').value='蓝'
+  button(game,'开始游玩').click()
+  await wait('game retold by whale',()=>game.querySelector('[role=status]').textContent==='我在西岸捡到了虎斑贝。')
+  tap(game,true)
+  menu.click()
+  button(menuBox,'小鲸鱼设置').click()
+  const settingsAgain=await wait('settings restored',()=>document.querySelector('dialog[data-whale-settings][open]'))
+  const restoredGame=await wait('game settings restored',()=>button(settingsAgain,'赶海拾贝'))
+  restoredGame.click()
+  if (settingsAgain.querySelector('select').value!=='西岸') throw Error('new game preference lost')
+  button(settingsAgain,'关闭插件').click()
+  await wait('new game disabled',()=>button(settingsAgain,'启用插件') && !button(menuBox,'赶海拾贝'))
+  button(settingsAgain,'插件设置').click()
+  const biliCard=await wait('Bili in game category',()=>button(settingsAgain,'刷 B 站'))
+  if (biliCard.closest('section').querySelector('h4').textContent!=='游玩吧') throw Error('game in wrong category')
+  biliCard.click()
+  await wait('scoped Bili settings',()=>settingsAgain.textContent.includes('SESSDATA'))
+  if (settingsAgain.textContent.includes('BDUSS') || settingsAgain.textContent.includes('AppSecret')) throw Error('cross-plugin settings')
+  button(settingsAgain,'关闭插件').click()
+  await wait('game removed from menu',()=>button(settingsAgain,'启用插件') && !button(menuBox,'刷 B 站') && button(menuBox,'逛贴吧'))
+  const disabledCatalog=await (await fetch('/dsh-whale/social-settings.json?view=plugins')).json()
+  if (disabledCatalog.plugins.find(p=>p.id==='bili').enabled) throw Error('toggle not persisted')
+  button(settingsAgain,'启用插件').click()
+  await wait('game restored in menu',()=>button(settingsAgain,'关闭插件') && button(menuBox,'刷 B 站'))
+  button(settingsAgain,'插件设置').click()
+  button(settingsAgain,'行动与运行记录').click()
+  await wait('read-only activity overview',()=>settingsAgain.textContent.includes('可以行动'))
+  if (button(settingsAgain,'自动逛贴吧和 B 站')) throw Error('global report leaked platform controls')
+  tap(settingsAgain,true)
   context()
   button(quick,'游玩吧').click()
   button(menuBox,'浏览手账').click()
@@ -500,6 +536,9 @@ async function exercise() {
 
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-chat-browser-'))
+  const load=stageExample(dir)
+  const [{profileStore},{activityStore},{settingsHandler,connections},{chatHandler},{socialHandler}]=await Promise.all(
+    ['whale-profile','social-activity','whale-connections','whale-chat','social'].map(load))
   const profile = profileStore(dir), activity = activityStore(dir)
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
   activity.claimSignature(today)
@@ -539,6 +578,11 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
     return Response.json({code:0,data:{isLogin:true,mid:42,uname:'蓝鲸测试号'}})
   },profile)
   const settings = settingsHandler({ store: profile, activity, life, readBody,now:()=>chatTime, cleanReadings:readingCleanup(dir),accounts,
+    resolveKey:async()=>'fixture',request:async(url,options)=>{
+      if (url==='https://tide.example/shell') return new Response('虎斑贝')
+      assert.match(options.body,/西岸 · 蓝 · 虎斑贝/)
+      return completion({content:JSON.stringify({text:'我在西岸捡到了虎斑贝。',cited:[]})})
+    },
     learned:id=>activity.interests.topics(id,chatTime).map(t=>t.topic) })
   const restingFeed=socialHandler({profile,now:()=>chatTime,readBody,request:()=>assert.fail('external feed request during sleep')})
   const files = { '/dsh-whale/widget.js': 'whale-widget.js', '/dsh-whale/chat.js': 'whale-chat.js', '/dsh-whale/social-settings.js': 'social-settings.js',

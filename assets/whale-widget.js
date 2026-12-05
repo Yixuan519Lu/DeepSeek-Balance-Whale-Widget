@@ -675,6 +675,7 @@ var css = [
     .dshwv-quick button[aria-pressed=false] path:last-child,.dshwv-quick button[aria-pressed=true] path:nth-child(2){display:none}
     .dshwv-quick button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
     .dshwv-quick button:focus-visible{outline:2px solid #296798;outline-offset:3px}
+    .dshwv-quick button[hidden],.dshwv-hub-card[hidden]{display:none!important}
     @media(hover:hover){.dshwv-quick button:hover{border-color:#5680a9;filter:brightness(1.06)}}
     .dshwv-quick button:active{scale:.94}
     @media(prefers-reduced-motion:no-preference){.dshwv-quick button{animation:dshwv-quick-in .17s ease-out backwards}}
@@ -2370,7 +2371,7 @@ function menuCard(parent, key, title, hint, activate, wide) {
   name.textContent = title
   var detail = document.createElement('small')
   detail.textContent = hint
-  card.append(menuIcon(menuIcons[key]), name, detail)
+  card.append(menuIcon(menuIcons[key] || menuIcons.play), name, detail)
   card.addEventListener('click', activate)
   parent.appendChild(card)
   return card
@@ -2393,13 +2394,43 @@ var playEntry = menuCard(homePage, 'play', '游玩吧', '逛社区、看视频',
 var widgetEntry = menuCard(homePage, 'widget', '挂件设置', '外观、气泡与音效', function () { showMenuPage('widget', true) })
 menuCard(homePage, 'settings', '小鲸鱼设置', '人设、账号与后台', openMenuDialog(function () { return openWidgetSettings() }))
 var ledgerEntry = menuCard(homePage, 'ledger', '小鲸鱼记账', '用量与预算', function () { showMenuPage('ledger', true) }, true)
-;[['tieba', '逛贴吧', '看看吧友在聊什么'], ['bili', '刷 B 站', '发现下一部视频']].forEach(function (entry) {
-  menuCard(playPage, entry[0], entry[1], entry[2], openMenuDialog(async function () {
-    var browser = await import('/dsh-whale/social-browser.js')
-    browser.openSocialBrowser(entry[0])
-  }))
+var journalEntry=menuCard(playPage, 'journal', '浏览手账', '回看读过的帖子与视频', openMenuDialog(function () { return openWidgetSettings('浏览手账') }), true)
+var catalogSnapshot,ledgerOn=false,privateOn=false
+function applyPluginMenu(list) {
+  if (!Array.isArray(list)) return
+  var snapshot=JSON.stringify(list)
+  if (snapshot===catalogSnapshot) return
+  catalogSnapshot=snapshot
+  privateOn=list.some(function(p){return p.id==='private' && p.enabled})
+  var previousLedger=ledgerOn
+  ledgerOn=list.some(function(p){return p.id==='ledger' && p.enabled})
+  if (ledgerOn && !previousLedger) {refresh(false);loadApiModels()}
+  if (!ledgerOn) render()
+  var games=list.filter(function(p){return p.category==='game' && p.enabled})
+  chatEntry.hidden=!privateOn
+  ledgerEntry.hidden=!ledgerOn
+  playEntry.hidden=!games.length
+  playPage.replaceChildren()
+  games.forEach(function(p){
+    menuCard(playPage,p.id,p.name,p.description,openMenuDialog(async function(){
+      if (p.entry==='feed') (await import('/dsh-whale/social-browser.js')).openSocialBrowser(p.id)
+      else (await import('/dsh-whale/social-settings.js')).openPlugin(p)
+    }))
+  })
+  playPage.appendChild(journalEntry)
+  quickMenu.querySelector('[aria-label="和鲸鱼聊天"]').hidden=!privateOn
+  quickMenu.querySelector('[aria-label="游玩吧"]').hidden=!games.length
+  if (menuOpen && ((!ledgerOn && menuPage==='ledger') || (!games.length && menuPage==='play'))) showMenuPage('home')
+  if (!quickMenu.hidden) positionQuickMenu()
+  if (!privateOn) root.querySelector('.dshwv-whale-mail')?.remove()
+}
+document.addEventListener('dsh-whale:plugins',function(e){applyPluginMenu(e.detail)})
+document.addEventListener('dsh-whale:widget-page',function(e){
+  if (e.detail!=='widget' && !(e.detail==='ledger' && ledgerOn)) return
+  e.preventDefault()
+  if (menuOpen) showMenuPage(e.detail,true)
+  else toggleMenu(e.detail)
 })
-menuCard(playPage, 'journal', '浏览手账', '回看读过的帖子与视频', openMenuDialog(function () { return openWidgetSettings('浏览手账') }), true)
 
 // ===== 用量记录(主菜单内的子界面,不跳新页面)+ “更多消费记录”窗口 =====
 var USAGE_REC_URL = '/dsh-whale/usage-records.json'
@@ -4562,6 +4593,7 @@ function apiModelsFlushWaiters() {
   }
 }
 function loadApiModels(cb, force) {
+  if (!ledgerOn) { if (cb) cb();return }
   if (cb) apiModelsWaiters.push(cb)
   if (apiModelsLoading) return // 已有请求在飞：回调排队，避免重复请求
   if (apiModelsLoaded && !force) { apiModelsFlushWaiters(); return }
@@ -4569,6 +4601,7 @@ function loadApiModels(cb, force) {
   apiModelsFetch(3)
 }
 function apiModelsFetch(tries) {
+  if (!ledgerOn) {apiModelsLoading=false;apiModelsFlushWaiters();return}
   var wasLoaded = apiModelsLoaded
   var opts = { cache: 'no-store' }
   // 兜底超时：host 要串行取各厂商余额，慢的时候不能把界面一直吊着
@@ -4576,6 +4609,7 @@ function apiModelsFetch(tries) {
   fetch('/dsh-whale/api-models.json', opts)
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
     .then(function (d) {
+      if (!ledgerOn) {apiModelsLoading=false;apiModelsFlushWaiters();return}
       if (d && d.ok && Array.isArray(d.models)) {
         apiModels = d.models
         apiTemplates = Array.isArray(d.templates) ? d.templates : []
@@ -13801,9 +13835,10 @@ async function checkWhaleMail() {
     if (!response.ok) return
     var data = await response.json()
     whaleAwakeUntil = data.canReact && data.presence ? performance.now()+Math.max(0,data.presence.changesAt-data.serverAt) : 0
+    applyPluginMenu(data.plugins)
     if (!whaleMayReact()) { root.querySelector('.dshwv-whale-mail')?.remove(); return }
     var share=data.share
-    if (!share || whaleMailSeen === share.bvid) return
+    if (!privateOn || !share || whaleMailSeen === share.bvid) return
     whaleMailSeen = share.bvid
     try {
       if (localStorage.getItem('dshw-last-share') === share.bvid) return
@@ -18954,6 +18989,7 @@ function animateAmount(from, to, currency, duration) {
   animId = requestAnimationFrame(step)
 }
 function render() {
+  if (!ledgerOn) {amountEl.textContent='';setHint('');return}
   // 消耗金额泡泡显示期间，余额渲染不覆盖其内容（金额行/标题行/提示行）
   if (costBubbleActive) return
   var amount, hint
@@ -19117,6 +19153,7 @@ function balanceRetryLater() {
   setTimeout(function () { try { refresh(false) } catch (err) {} }, delay)
 }
 function refresh(manual) {
+  if (!ledgerOn) return
   if (busy) return
   busy = true
   if (animDelayTimer) { clearTimeout(animDelayTimer); animDelayTimer = null }
@@ -19130,6 +19167,7 @@ function refresh(manual) {
   fetch(BALANCE_URL + (manual ? '?refresh=1' : ''), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
     .then(function (r) { return r.json() })
     .then(function (data) {
+      if (!ledgerOn) return
       if (data && data.ok) {
         var nb = Number(data.totalBalance)
         var nc = String(data.currency || 'CNY')
@@ -19853,7 +19891,7 @@ function positionQuickMenu() {
   var radius = clamp(rect.width / 2 + 33, 68, Math.max(68, Math.min(vp.w, vp.h) / 3))
   var margin = 30 // 按钮半径 22px，加上可见边距
   var tilt = clamp((margin + radius - y) / radius, 0, 1) - clamp((y + margin + radius - vp.h) / radius, 0, 1)
-  var buttons = quickMenu.querySelectorAll('button')
+  var buttons = quickMenu.querySelectorAll('button:not([hidden])')
   var points = Array.from(buttons, function (_, i) {
     var angle = -72 + i * 144 / (buttons.length - 1)
     var rad = (angle + tilt * 50) * Math.PI / 180
@@ -19888,7 +19926,7 @@ function toggleQuickMenu(fromKeyboard) {
   quickMenu.hidden = false
   root.classList.add('dshwv-quick-open')
   positionQuickMenu()
-  quickMenu.querySelector('button').focus({ preventScroll: true, focusVisible: !!fromKeyboard })
+  quickMenu.querySelector('button:not([hidden])').focus({ preventScroll: true, focusVisible: !!fromKeyboard })
 }
 var menuClosedAt = 0 // 最近一次关闭菜单的时刻(用于避免"关掉后同一次手势又把它长按打开")
 function toggleMenu(page) {
@@ -22314,6 +22352,7 @@ function pollWaitState() {
   } catch (err) {}
 }
 function pollLastTurn() {
+  if (!ledgerOn) return
   try {
     fetch(LAST_TURN_URL, { cache: 'no-store' })
       .then(function (r) { return r.json() })

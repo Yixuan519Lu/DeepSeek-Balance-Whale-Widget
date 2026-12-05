@@ -20,7 +20,9 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check lib/index.js
-          for file in lib/*.mjs lib/settings-client.js assets/*.js; do node --check "$file"; done
+          for file in lib/*.mjs lib/plugins/*.mjs lib/settings-client.js assets/*.js; do node --check "$file"; done
+      - name: Verify plugin admission and lifecycle
+        run: node --test tools/plugin-admission-test.mjs
       - name: Check widget layers and settings
         run: |
           node tools/z-layer-audit.mjs assets/whale-widget.js

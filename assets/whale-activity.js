@@ -6,8 +6,8 @@ const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:zone,hour:'2-digit',minu
 const dated = new Intl.DateTimeFormat('zh-CN',{timeZone:zone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const channels = {tieba:'贴吧',bili:'B 站',qq:'QQ 群'}
 
-export function mountTasks({el,section,control,field,callStatus,save,state,status}) {
-  const home=section('后台任务')
+export function mountTasks({el,section,control,field,callStatus,save,state,status,only}) {
+  const home=section(only==='daily'?'全局作息':'后台任务')
   const stateLine=el(home,'small')
   const globalButtons=el(home,'div')
   const picker=el(home,'div')
@@ -19,7 +19,7 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
   el(catalog,'summary','鲸鱼的行动清单')
   const rules=el(catalog,'div')
   for (const [id,label] of [['bili','B 站'],['tieba','贴吧'],['qq','QQ 群'],['daily','作息']]) {
-    const pane=section(label==='作息'?'睡眠与起床':label+'任务',home)
+    const pane=section(label==='作息'?'睡眠与起床':label+'任务',!only || only===id?home:document.createDocumentFragment())
     pane.className='sw-task-pane'
     pane.dataset.channel=id
     panes.set(id,pane)
@@ -31,7 +31,10 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
       tabs.get(key).setAttribute('aria-pressed',String(key===id))
     }
   }
-  select('bili')
+  select(only || 'bili')
+  picker.hidden=Boolean(only)
+  globalButtons.hidden=Boolean(only)
+  catalog.hidden=Boolean(only && only!=='daily')
   const presence=panes.get('daily')
   let savedSleep = state.profile.routine.sleep
   const [start, end] = savedSleep.split('-')
@@ -56,6 +59,15 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     switches.set(channel,button)
   }
   toggle(globalButtons,'roam','自动逛贴吧和 B 站')
+  const roaming=new Map()
+  for (const [id,label] of [['bili','B 站'],['tieba','贴吧']]) {
+    const btn=control(panes.get(id),'自动逛'+label,async()=>{
+      await save({action:'roaming',platform:id,enabled:!state.profile.roaming[id]})
+      sync();await refresh()
+    })
+    btn.className='sw-task-switch'
+    roaming.set(id,btn)
+  }
   control(globalButtons,'暂停全部自动回复',async()=>{await save({action:'pauseReplies'}); sync()})
   el(panes.get('tieba'),'small','清醒且开启自动浏览时，每 30 分钟挑一条帖子。')
   el(panes.get('qq'),'small','收到群里的 @ 时按成员权限接话。')
@@ -109,6 +121,7 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
       wakeDraft.saved(end)
     }
     for (const [id,button] of switches) button.setAttribute('aria-pressed',String(Boolean(state.profile.activity[id])))
+    for (const [id,btn] of roaming) btn.setAttribute('aria-pressed',String(!!state.profile.roaming[id]))
     for (const [id,line] of blocked) {
       const paused=state.profile.activity[id] && state.profile.platforms[id]?.drafts===false
       line.textContent=paused?'发言草稿已关闭，自动接话暂停。':''
@@ -143,7 +156,7 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     const ticket = ++request
     if (!day) return
     const data = await callStatus(day)
-    if (!log.isConnected || ticket !== request || date.value !== day) return
+    if (!home.isConnected || ticket !== request || date.value !== day) return
     stateLine.textContent=(data.presence.asleep?'睡眠中 · '+clock.format(data.presence.changesAt)+' 起床':'清醒中 · '+clock.format(data.presence.changesAt)+' 入睡')+'（北京时间）'
     rules.replaceChildren()
     for (const action of data.actions) {
@@ -155,7 +168,7 @@ export function mountTasks({el,section,control,field,callStatus,save,state,statu
     const slots = new Map(data.agenda.map(slot=>[slot.id,slot]))
     for (const row of data.rounds) slots.set(row.id,row)
     for (const slot of [...slots.values()].sort((a,b)=>a.wake-b.wake)) {
-      const info = slot.status || (!state.profile.activity.roam ? '后台浏览已暂停' : slot.wake>Date.now() ? '计划选片' : '暂无执行记录')
+      const info = slot.status || (!state.profile.roaming.bili ? '后台浏览已暂停' : slot.wake>Date.now() ? '计划选片' : '暂无执行记录')
       el(rounds,'p',clock.format(slot.wake)+' · '+info)
     }
     if (!slots.size) el(rounds,'p','这一天没有作息记录。')

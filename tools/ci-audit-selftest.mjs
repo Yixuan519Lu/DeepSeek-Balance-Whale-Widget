@@ -28,6 +28,7 @@ const WF = [
   '  audit:',
   '    steps:',
   '      - run: node tools/z-layer-audit.mjs assets/whale-widget.js',
+  '      - run: node --test tools/plugin-admission-test.mjs',
   '      - run: node --check lib/index.js',
   '      - run: node tools/ci-audit.mjs',
   '      - run: grep -n "TestBox" lib/index.js lib/accounting.mjs assets/whale-widget.js',

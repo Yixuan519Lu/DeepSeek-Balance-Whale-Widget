@@ -116,7 +116,10 @@ function createConversation() {
       link.target = '_blank'
       link.rel = 'noopener noreferrer'
     }
-    if (answer.settingsPage) button(bubble, '在「' + answer.settingsPage + '」查看', () => showSettings(answer.settingsPage))
+    if (answer.settingsPage) {
+      const label={'plugin:bili':'刷 B 站','plugin:tieba':'逛贴吧'}[answer.settingsPage] || answer.settingsPage
+      button(bubble,'在「'+label+'」查看',()=>showSettings(answer.settingsPage))
+    }
     for (const suggestion of answer.suggestions || []) button(bubble, suggestion, () => submit(suggestion))
     return bubble.parentElement
   }

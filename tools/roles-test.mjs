@@ -55,4 +55,16 @@ test('bundled appearances join existing role libraries and retain pins and custo
   }
   assert.equal((await list()).length, 4)
   assert.deepEqual((await call('avatar.png')).data, fs.readFileSync(new URL('../icon.png', import.meta.url)))
+  const toggleLedger=async enabled=>{
+    const snapshot=JSON.parse((await call('social-settings.json?view=settings')).data)
+    assert.equal((await call('social-settings.json',{action:'plugin',id:'ledger',enabled,revision:snapshot.profile.revision})).status,200)
+  }
+  await toggleLedger(false)
+  for (const route of ['balance','last-turn','usage-records','balance-adjustments','api-models']) {
+    assert.equal((await call(route+'.json')).status,403)
+  }
+  assert.equal((await call('usage-settings.json')).status,200)
+  assert.equal((await list()).length,4)
+  await toggleLedger(true)
+  assert.equal((await call('last-turn.json')).status,200)
 })

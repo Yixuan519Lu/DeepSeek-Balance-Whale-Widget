@@ -399,7 +399,8 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
     )
     const pkgSizeKb = Math.round(fs.statSync(tarball).size / 1024)
 
-    for (const need of ['lib/index.js', 'lib/accounting.mjs', 'lib/social.mjs',
+    for (const need of ['lib/index.js', 'lib/accounting.mjs', 'lib/social.mjs', 'lib/whale-plugins.mjs',
+      ...fs.readdirSync(path.join(ROOT,'lib/plugins')).filter(f=>f.endsWith('.mjs')).map(f=>'lib/plugins/'+f),
       'lib/whale-persona.mjs', 'lib/reading-cleanup.mjs', 'lib/reading-journal.mjs', 'lib/social-platforms.mjs', 'lib/whale-connections.mjs', 'lib/whale-profile.mjs',
       'lib/social-activity.mjs', 'lib/social-messages.mjs', 'lib/qq-messages.mjs', 'lib/qq-permissions.mjs', 'lib/qq-group-chat.mjs', 'lib/tieba-messages.mjs', 'lib/tieba-inbox.py',
       'lib/settings-client.js', 'assets/social-settings.js', 'assets/social-ui.js', 'assets/whale-personality.js', 'assets/whale-activity.js', 'assets/persona-markdown.js', 'SOUL.md', 'assets/social-ui.css', 'assets/social-browser.js',
@@ -450,6 +451,7 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
 // ---------------------------------------------------------------------------
 run('4', '检查 CI 是否覆盖源码与打包审计', (problems, notes) => {
   const REQUIRED = [
+    { name: '插件准入', re: /^\s*(?:(?:-\s+)?run:\s*)?node --test tools\/plugin-admission-test\.mjs\s*$/m },
     { name: '图层审计', re: /z-layer-audit\.mjs/ },
     { name: '语法检查', re: /node\s+--check\s+lib\/index\.js/ },
     { name: '开发机路径扫描', re: /TestBox/ },

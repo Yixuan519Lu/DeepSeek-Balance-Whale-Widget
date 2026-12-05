@@ -34,7 +34,7 @@ export async function settingsRequest(url, body, signal) {
   return data
 }
 
-export function mountSettings(root, initialTab = '浏览手账', journalDay, journalVideo) {
+export function mountSettings(root, initialTab = '插件设置', journalDay, journalVideo) {
   loadWhaleTheme()
   const lifetime = new AbortController()
   let current = tabName(initialTab)
@@ -115,15 +115,18 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     el(group, 'h4', name)
     return group
   }
-  function accounts() {
+  function accounts(only) {
     const model = state.connections.model
-    const ds = section(model.label + ' API')
-    el(ds, 'span', model.configured ? '已配置 Key' : '请在 DSH 模型设置中配置 Key')
-    const billing = el(ds, 'a', 'API 充值 ↗')
-    billing.href = model.billingUrl
-    billing.target = '_blank'
-    billing.rel = 'noopener noreferrer'
+    if (!only || only==='model') {
+      const ds = section(model.label + ' API')
+      el(ds, 'span', model.configured ? '已配置 Key' : '请在 DSH 模型设置中配置 Key')
+      const billing = el(ds, 'a', 'API 充值 ↗')
+      billing.href = model.billingUrl
+      billing.target = '_blank'
+      billing.rel = 'noopener noreferrer'
+    }
     for (const [id, account] of Object.entries(state.connections.platforms)) {
+      if (only && only!==id) continue
       const group = section(account.label + '云端账号')
       const line=el(group,'span')
       let generation=0
@@ -167,6 +170,7 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
         credentialField(group,'DSHW_BILI_CSRF')
       }
     }
+    if (only && only!=='qq') return
     const qq = section('QQ 机器人')
     el(qq,'small','在 QQ 开放平台配置群消息回调。')
     if (state.qqStatus) el(qq,'small',state.qqStatus)
@@ -183,9 +187,10 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
       },
     })
   }
-  function browsing() {
+  function browsing(only) {
     interestLines=new Map()
     for (const [id, info] of Object.entries(state.connections.platforms)) {
+      if (only && only!==id) continue
       const prefs = state.profile.platforms[id]
       const group = section(info.label)
       const interests = field(group, '手动优先关键词（逗号分隔）', prefs.interests, 160)
@@ -356,8 +361,8 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     }
   }
   const shared = {el,section,control,field,call,save,status}
-  function background() {
-    taskView = mountTasks({...shared,state,
+  function background(only) {
+    taskView = mountTasks({...shared,state,only,
       callStatus:day=>settingsRequest(settingsUrl+'?view=tasks&day='+encodeURIComponent(day),undefined,lifetime.signal)})
     refreshView(taskView)
   }
@@ -372,12 +377,96 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
       if (!lifetime.signal.aborted && (view===taskView || view===journalView)) status.textContent=err.message
     }
   }
-  const tabs = { '浏览手账':journal, '后台任务':background, '人格与记忆':personality, '浏览与发言':browsing,
+  function widgetPage(id) {
+    const bridge=new CustomEvent('dsh-whale:widget-page',{detail:id,cancelable:true})
+    if (document.dispatchEvent(bridge)) throw Error('请在挂件菜单打开这个页面。')
+    dialog?.close()
+  }
+  function hub() {
+    const mine=section('我的鲸鱼')
+    control(mine,'鲸鱼人设与记忆',()=>navigate('人格与记忆'))
+    control(mine,'睡眠作息',()=>navigate('全局作息'))
+    control(mine,'挂件外观与音效',()=>widgetPage('widget'))
+    control(mine,'模型与充值',()=>navigate('模型与充值'))
+    for (const [key,label] of Object.entries({game:'游玩吧',chat:'聊天',utility:'实用工具'})) {
+      const grid=el(section(label),'div')
+      grid.className='sw-plugin-grid'
+      for (const plugin of state.plugins.filter(p=>p.category===key)) {
+        const card=control(grid,plugin.name,()=>navigate('plugin:'+plugin.id))
+        card.setAttribute('aria-label',plugin.name)
+        el(card,'small',plugin.enabled?'已启用':'已关闭')
+      }
+    }
+    const history=section('手账与动态')
+    control(history,'浏览手账',()=>navigate('浏览手账'))
+    control(history,'行动与运行记录',()=>navigate('行动与运行记录'))
+    control(history,'暂停全部自动回复',()=>save({action:'pauseReplies'}))
+  }
+  function activityOverview() {
+    const panel=section('行动与运行记录')
+    const rules=el(panel,'div'),log=el(section('最近运行'),'div')
+    const names={bili:'B 站接话',tieba:'贴吧接话',qq:'QQ 群聊',roam:'逛贴吧'}
+    let revision=0
+    taskView={sync(){},async refresh(){
+      const ticket=++revision
+      const data=await settingsRequest(settingsUrl+'?view=tasks',undefined,lifetime.signal)
+      if (!panel.isConnected || ticket!==revision) return
+      rules.replaceChildren()
+      const labels=new Map()
+      for (const action of data.actions) {
+        labels.set(action.id,action.group+' · '+action.label)
+        el(rules,'p',labels.get(action.id)+' · '+(action.blocked || '可以行动'))
+      }
+      log.replaceChildren()
+      const rows=data.jobs.map(j=>({at:j.at,label:labels.get(j.id) || names[j.id] || j.id,status:j.status}))
+      for (const r of data.replies) rows.push({at:r.at,label:names[r.channel] || r.channel,status:r.state})
+      for (const r of rows.sort((a,b)=>b.at-a.at)) el(log,'p',verificationTime.format(r.at)+' · '+r.label+' · '+r.status)
+      if (!rows.length) el(log,'small','暂无运行记录。')
+    }}
+    refreshView(taskView)
+  }
+  function pluginPage(plugin) {
+    const info=section(plugin.name)
+    el(info,'p',plugin.description)
+    const toggle=control(info,plugin.enabled?'关闭插件':'启用插件',async()=>{
+      await save({action:'plugin',id:plugin.id,enabled:!plugin.enabled})
+      plugin.enabled=state.profile.plugins[plugin.id].enabled
+      document.dispatchEvent(new CustomEvent('dsh-whale:plugins',{detail:state.plugins}))
+      render()
+    })
+    toggle.setAttribute('aria-pressed',String(plugin.enabled))
+    if (!plugin.enabled) {el(info,'small','已关闭。已有设置和历史可在重新启用后继续使用。');return}
+    for (const field of plugin.fields) {
+      const label=el(info,'label',field.label)
+      const choice=el(label,field.type==='boolean'?'input':'select')
+      const value=state.profile.plugins[plugin.id]?.options?.[field.key] ?? field.default
+      if (field.type==='boolean') {choice.type='checkbox';choice.checked=value}
+      else {
+        for (const item of field.choices) el(choice,'option',item).value=item
+        choice.value=value
+      }
+      choice.onchange=async()=>{
+        choice.disabled=true
+        try {await save({action:'pluginOption',id:plugin.id,key:field.key,value:field.type==='boolean'?choice.checked:choice.value})}
+        catch (err) {render();status.textContent=err.message}
+        finally {choice.disabled=false}
+      }
+    }
+    const parts={
+      account:()=>accounts(plugin.id), browsing:()=>browsing(plugin.id), tasks:()=>background(plugin.id),
+      permissions:()=>qqPermissions().catch(err=>{if(info.isConnected) status.textContent=err.message}),
+      private:()=>control(info,'打开私聊',()=>chatButton.click()),
+      ledger:()=>control(info,'打开用量与预算',()=>widgetPage('ledger'))
+    }
+    for (const panel of plugin.panels) parts[panel]()
+    if (plugin.command) control(info,plugin.category==='game'?'开始游玩':'打开',()=>openPlugin(plugin))
+  }
+  const tabs = { '插件设置':hub,'行动与运行记录':activityOverview,'全局作息':()=>background('daily'),'模型与充值':()=>accounts('model'),'浏览手账':journal, '后台任务':background, '人格与记忆':personality, '浏览与发言':browsing,
     '账号与连接':accounts, 'QQ 群权限':() => qqPermissions().catch(err=>{if (!lifetime.signal.aborted && current==='QQ 群权限') status.textContent=err.message}) }
 
   function navigate(tab,day,bvid) {
     const target = tabName(tab)
-    if (!Object.hasOwn(tabs,target)) return
+    if (!Object.hasOwn(tabs,target) && !state?.plugins?.some(p=>target==='plugin:'+p.id) && !(target?.startsWith('plugin:') && !state)) return
     if (target==='浏览手账' && day) {journalDay=day;journalVideo=bvid}
     if (!state) {current=target;return}
     if (current===target && !settingsChanged && !pendingWrites.size) {
@@ -396,11 +485,16 @@ export function mountSettings(root, initialTab = '浏览手账', journalDay, jou
     nav.replaceChildren()
     page.replaceChildren()
     status.textContent=''
-    for (const tab of Object.keys(tabs)) {
+    const plugin=state.plugins.find(p=>current==='plugin:'+p.id)
+    const legacy=['浏览手账','后台任务','人格与记忆','浏览与发言','账号与连接','QQ 群权限']
+    const navTabs=legacy.includes(current)?['插件设置',...legacy]:current==='插件设置'?[]:['插件设置']
+    for (const tab of navTabs) {
       const btn = control(nav,tab,()=>navigate(tab))
       btn.setAttribute('aria-pressed',String(tab===current))
     }
-    tabs[current]()
+    chatButton.hidden=!state.plugins.some(p=>p.id==='private' && p.enabled)
+    if (plugin) pluginPage(plugin)
+    else (tabs[current] || hub)()
   }
   const dialog=root.closest('dialog[data-whale-settings]')
   if (dialog) settingsDialogs.set(dialog,navigate)
@@ -462,5 +556,32 @@ export function openSettings(initialTab,journalDay,journalVideo) {
   scroll.className = 'sw-scroll'
   const dispose = mountSettings(scroll, initialTab,journalDay,journalVideo)
   dialog.addEventListener('close', () => { dispose(); dialog.remove() }, { once: true })
+  show()
+}
+
+export function openPlugin(plugin) {
+  const existing=document.querySelector('dialog[data-whale-command][open]')
+  if (existing) {existing.focus();return}
+  const {dialog,show}=whaleDialog('whaleCommand',plugin.name)
+  const lifetime=new AbortController()
+  const form=el(dialog,'form')
+  form.className='whale-settings sw-scroll'
+  const label=el(form,'label',plugin.description)
+  const input=el(label,'input')
+  input.maxLength=300
+  const submit=el(form,'button',plugin.category==='game'?'开始游玩':'开始')
+  submit.type='submit'
+  const reply=el(form,'p')
+  reply.setAttribute('role','status')
+  form.onsubmit=async event=>{
+    event.preventDefault()
+    if (submit.disabled) return
+    submit.disabled=true
+    reply.textContent='…'
+    try {reply.textContent=(await settingsRequest(settingsUrl,{action:'playPlugin',command:plugin.command,input:input.value},lifetime.signal)).text}
+    catch (err) {if (!lifetime.signal.aborted) reply.textContent=err.message}
+    finally {submit.disabled=false}
+  }
+  dialog.addEventListener('close',()=>{lifetime.abort();dialog.remove()},{once:true})
   show()
 }
