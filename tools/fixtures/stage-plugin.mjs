@@ -11,10 +11,10 @@ export function stageExample(directory) {
     fs.mkdirSync(path.dirname(dest),{recursive:true})
     fs.cpSync(path.join(root,file),dest,{recursive:true})
   }
-  fs.copyFileSync(path.join(root,'tools/fixtures/plugins/tidepool-example.mjs'),path.join(directory,'lib/plugins/tidepool.mjs'))
+  fs.copyFileSync(path.join(root,'tools/fixtures/plugins/shellprobe-example.mjs'),path.join(directory,'lib/plugins/shellprobe.mjs'))
   const file=path.join(directory,'lib/whale-plugins.mjs')
   const original=fs.readFileSync(file,'utf8')
-  const registered=original.replace(/const extensions = \[/,"import candidate from './plugins/tidepool.mjs'\nconst extensions = [candidate,")
+  const registered=original.replace(/const extensions = \[/,"import candidate from './plugins/shellprobe.mjs'\nconst extensions = [candidate,")
   assert.notEqual(registered,original)
   fs.writeFileSync(file,registered)
   return name=>import(pathToFileURL(path.join(directory,'lib',name+'.mjs')))

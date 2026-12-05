@@ -567,8 +567,10 @@ export function openPlugin(plugin) {
   const form=el(dialog,'form')
   form.className='whale-settings sw-scroll'
   const label=el(form,'label',plugin.description)
-  const input=el(label,'input')
-  input.maxLength=300
+  const input=el(label,plugin.choices?'select':'input')
+  if (plugin.choices) {
+    for (const choice of plugin.choices) el(input,'option',choice).value=choice
+  } else input.maxLength=300
   const submit=el(form,'button',plugin.category==='game'?'开始游玩':'开始')
   submit.type='submit'
   const reply=el(form,'p')

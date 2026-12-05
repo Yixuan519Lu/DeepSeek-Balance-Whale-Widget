@@ -7,10 +7,11 @@ import { stageExample } from './fixtures/stage-plugin.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { buildCatalog, plugins, catalogView, pluginOptions } from '../lib/whale-plugins.mjs'
 import { profileStore, defaults } from '../lib/whale-profile.mjs'
+import { activityStore } from '../lib/social-activity.mjs'
 import { actionRequest, whaleActions } from '../lib/whale-actions.mjs'
 import { availableTools, parseCalls, privateTools } from '../lib/chat-tools.mjs'
 import { readForConversation } from '../lib/conversation-reading.mjs'
-import example from './fixtures/plugins/tidepool-example.mjs'
+import example from './fixtures/plugins/shellprobe-example.mjs'
 
 const root=path.resolve(import.meta.dirname,'..')
 const noon=Date.parse('2026-12-05T12:00:00+08:00')
@@ -21,7 +22,7 @@ const testDir=()=>fs.mkdtempDisposableSync(path.join(os.tmpdir(),'whale-admissio
 
 // Every new module contributes deterministic input, mocked transport and expected evidence.
 // Run all declared commands through the real dispatcher, even when their feature suite passes.
-async function checkExamples(plugin,cases,{store,actions,dispatch,options}) {
+async function checkExamples(plugin,cases,{store,actions,dispatch,options,activity}) {
   assert.ok(Array.isArray(cases) && cases.length)
   assert.deepEqual([...new Set(cases.map(c=>c.command))].sort(),plugin.commands.map(c=>c.name).sort())
   for (const c of cases) {
@@ -31,7 +32,7 @@ async function checkExamples(plugin,cases,{store,actions,dispatch,options}) {
     let calls=0
     const request=async(...args)=>{calls++;assert.ok(c.request,'unexpected external request');return c.request(...args)}
     const execute=()=>actions.run(action,check=>dispatch({name:c.command,input:c.input},{
-      request,check,day:'2026-12-05',options:options(store.read(),plugin.id)
+      request,check,day:'2026-12-05',at:noon,options:options(store.read(),plugin.id),collectionFor:id=>activity.collection(id,'private')
     }))
     toggle(store,plugin.id,false)
     assert.throws(execute)
@@ -45,11 +46,12 @@ async function checkExamples(plugin,cases,{store,actions,dispatch,options}) {
 for (const plugin of plugins.filter(p=>p.entry==='command')) {
   test(plugin.id+' command acceptance examples',async()=>{
     const dir=testDir()
+    const activity=activityStore(dir.path)
     try {
       const {default:cases}=await import('./fixtures/plugins/'+plugin.id+'-cases.mjs')
       const store=profileStore(dir.path)
-      await checkExamples(plugin,cases,{store,actions:whaleActions(store,()=>noon),dispatch:readForConversation,options:pluginOptions})
-    } finally {dir.remove()}
+      await checkExamples(plugin,cases,{store,activity,actions:whaleActions(store,()=>noon),dispatch:readForConversation,options:pluginOptions})
+    } finally {activity.close();dir.remove()}
   })
 }
 
@@ -75,6 +77,7 @@ test('invalid, conflicting and implicitly activated candidates fail admission',(
     {defaultEnabled:true},{test:'whale-life-test.mjs'},{panels:['account']},{actions:['diary']},{tools:['search_topic']},
     {commands:[]},{commands:[{...example.commands[0],name:'browse_feed'}]},
     {commands:[{...example.commands[0],audiences:['private','qq-member']}]},
+    {commands:[{...example.commands[0],choices:[]}]},{commands:[{...example.commands[0],choices:['蓝色','蓝色']}]},
     {fields:[{key:'mode',type:'select',label:'海岸',choices:['东岸'],default:'西岸'}]},
     {jobs:[{...example.jobs[0],enabledBy:'shore'}]},{jobs:[{...example.jobs[0],intervalMinutes:0}]},
   ]) assert.throws(()=>buildCatalog([...plugins,{...example,...bad}]),/插件/)
@@ -143,9 +146,9 @@ test('admit an example game from registration through settings, retelling, sched
       ['whale-profile','whale-connections','social-activity','chat-tools','whale-actions'].map(load))
     const store=profileStore(dir.path),activity=activityStore(dir.path)
     const [{whaleActions},{readForConversation},{pluginOptions}]=await Promise.all(['whale-actions','conversation-reading','whale-plugins'].map(load))
-    await checkExamples(example,[{command:'tidepool_pick',input:'蓝',request:async()=>new Response('虎斑贝'),requests:1,expectedEvidence:'东岸 · 蓝 · 虎斑贝'}],
-      {store,actions:whaleActions(store,()=>noon),dispatch:readForConversation,options:pluginOptions})
-    toggle(store,'tidepool',false)
+    await checkExamples(example,[{command:'shellprobe_pick',input:'蓝',request:async()=>new Response('虎斑贝'),requests:1,expectedEvidence:'东岸 · 蓝 · 虎斑贝'}],
+      {store,activity,actions:whaleActions(store,()=>noon),dispatch:readForConversation,options:pluginOptions})
+    toggle(store,'shellprobe',false)
     let at=noon, hold
     const hits=[]
     const request=actionRequest(async(url,opts)=>{
@@ -157,26 +160,26 @@ test('admit an example game from registration through settings, retelling, sched
       if (hold) {hold.started.resolve();await hold.end.promise;opts.signal.throwIfAborted()}
       return new Response('虎斑贝')
     })
-    const handler=settingsHandler({store,now:()=>at,request,readBody:async r=>JSON.stringify(r.input),resolveKey:async()=>'fixture'})
+    const handler=settingsHandler({store,activity,now:()=>at,request,readBody:async r=>JSON.stringify(r.input),resolveKey:async()=>'fixture'})
     async function invoke(input) {
       const result={writeHead(code){this.code=code},end(data){this.body=JSON.parse(data)}}
       await handler({method:input?'POST':'GET',url:'/?view=plugins',input},result)
       return result
     }
-    const play=()=>invoke({action:'playPlugin',command:'tidepool_pick',input:'蓝'})
+    const play=()=>invoke({action:'playPlugin',command:'shellprobe_pick',input:'蓝'})
     const update=async change=>{
       const res=await invoke({...change,revision:store.read().revision})
       assert.equal(res.code,200,JSON.stringify(res.body))
     }
-    const card=() => invoke().then(r=>r.body.plugins.find(p=>p.id==='tidepool'))
+    const card=() => invoke().then(r=>r.body.plugins.find(p=>p.id==='shellprobe'))
     assert.equal((await card()).category,'game')
     assert.equal((await card()).enabled,false)
     assert.equal((await play()).code,403)
     assert.deepEqual(hits,[])
-    await update({action:'plugin',id:'tidepool',enabled:true})
-    for (const audience of ['private','qq-owner']) assert.ok(names(availableTools(store.read(),audience)).includes('tidepool_pick'))
-    assert.ok(!names(availableTools(store.read(),'qq-member')).includes('tidepool_pick'))
-    const option=(key,value)=>({action:'pluginOption',id:'tidepool',key,value})
+    await update({action:'plugin',id:'shellprobe',enabled:true})
+    for (const audience of ['private','qq-owner']) assert.ok(names(availableTools(store.read(),audience)).includes('shellprobe_pick'))
+    assert.ok(!names(availableTools(store.read(),'qq-member')).includes('shellprobe_pick'))
+    const option=(key,value)=>({action:'pluginOption',id:'shellprobe',key,value})
     for (const bad of [option('shore','北岸'),option('tides','true'),option('unknown',true)]) {
       assert.equal((await invoke({...bad,revision:store.read().revision})).code,400)
     }
@@ -196,16 +199,16 @@ test('admit an example game from registration through settings, retelling, sched
     hold={started:Promise.withResolvers(),end:Promise.withResolvers()}
     const pending=play()
     await hold.started.promise
-    await update({action:'plugin',id:'tidepool',enabled:false})
-    await update({action:'plugin',id:'tidepool',enabled:true})
+    await update({action:'plugin',id:'shellprobe',enabled:false})
+    await update({action:'plugin',id:'shellprobe',enabled:true})
     hold.end.resolve()
     assert.notEqual((await pending).code,200)
     hold=undefined
     assert.equal(hits.length,4)
-    await update({action:'plugin',id:'tidepool',enabled:false})
+    await update({action:'plugin',id:'shellprobe',enabled:false})
     await runner.tick()
     assert.equal((await play()).code,403)
     assert.equal(hits.length,4)
-    assert.deepEqual(profileStore(dir.path).read().plugins.tidepool.options,{shore:'西岸',tides:true})
+    assert.deepEqual(profileStore(dir.path).read().plugins.shellprobe.options,{shore:'西岸',tides:true})
   } finally {runner?.stop();dir.remove()}
 })

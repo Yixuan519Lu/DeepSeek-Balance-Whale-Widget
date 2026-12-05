@@ -23,7 +23,7 @@ DSH 安装一个社牛鲸鱼包。包内功能按游戏、聊天、实用工具�
 5. 用 `fields` 注册带默认值的布尔或枚举设置。设置页据此渲染，服务端用同一份声明校验输入，SQLite 保存修改。需要定时工作的模块用 `jobs` 声明动作、间隔分钟数和独立的布尔开关 `enabledBy`，该开关默认关闭。调度器按持久化时间去重并检查全局作息。
 6. 命令的 `run({input, options, day, request, check})` 和任务的 `run({options, request, check})` 通过宿主提供的 `request` 访问外部服务，在异步操作后以及每次写入、发送前执行 `await check()`。设计公开发送时还要做到提交前重新核对账号、受众和额度，并为重试保存幂等标识。凭据通过宿主服务取得。新增账号绑定或持久化结构须在规格中写明并单独评审。
 
-完整可运行的样板是 [赶海拾贝测试游戏](../tools/fixtures/plugins/tidepool-example.mjs)。它包含一个工具、一个海岸偏好和一个默认关闭的周期任务。准入测试在隔离目录把它装进和 DSH 相同的注册表，测试结束后移除。
+正式游戏「赶海拾贝」包含一个工具、海岸偏好和可选的模拟潮汐任务。命令的 `choices` 同时约束菜单选项、模型参数和直接调用。命令可用 `collection.add(item)` 和 `collection.list()` 访问本插件在当前个人或群范围的收藏，`at` 为宿主时间毫秒。任务可返回一条简短的本地运行记录。可对照[正式实现](../lib/plugins/tidepool.mjs)和[功能说明](plugins/tidepool.md)。隔离准入演练使用[独立样例](../tools/fixtures/plugins/shellprobe-example.mjs)。
 
 ## 提交测试证据
 
@@ -31,7 +31,7 @@ DSH 安装一个社牛鲸鱼包。包内功能按游戏、聊天、实用工具�
 
 ```js
 export default [{
-  command: 'tidepool_pick',
+  command: 'shellprobe_pick',
   input: '蓝',
   request: async () => new Response('虎斑贝'),
   requests: 1,

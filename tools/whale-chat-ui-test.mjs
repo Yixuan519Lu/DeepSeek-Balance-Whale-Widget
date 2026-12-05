@@ -7,7 +7,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-import { stageExample } from './fixtures/stage-plugin.mjs'
+import { profileStore } from '../lib/whale-profile.mjs'
+import { activityStore } from '../lib/social-activity.mjs'
+import { settingsHandler, connections } from '../lib/whale-connections.mjs'
+import { chatHandler } from '../lib/whale-chat.mjs'
+import { socialHandler } from '../lib/social.mjs'
 import { chatPresence } from '../lib/whale-routine.mjs'
 import { completion, fixtureReply } from './chat-model-fixture.mjs'
 import { readingCleanup } from '../lib/reading-cleanup.mjs'
@@ -300,9 +304,13 @@ async function exercise() {
   context();button(quick,'游玩吧').click()
   button(menuBox,'赶海拾贝').click()
   const game=await wait('dedicated game dialog',()=>document.querySelector('dialog[data-whale-command][open]'))
-  game.querySelector('input').value='蓝'
+  if (game.querySelector('select').value!=='随手捡') throw Error('missing default beach walk')
+  game.querySelector('select').value='金色'
   button(game,'开始游玩').click()
   await wait('game retold by whale',()=>game.querySelector('[role=status]').textContent==='我在西岸捡到了虎斑贝。')
+  game.querySelector('select').value='翻图鉴'
+  button(game,'开始游玩').click()
+  await wait('album has the collected shell',()=>game.querySelector('[role=status]').textContent==='第一格住进了一只虎斑贝。')
   tap(game,true)
   menu.click()
   button(menuBox,'小鲸鱼设置').click()
@@ -536,9 +544,6 @@ async function exercise() {
 
 test('widget menu, private chat, reopen and bidirectional settings edits in Chromium', { skip: !process.env.DSHW_TEST_CHROME }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-chat-browser-'))
-  const load=stageExample(dir)
-  const [{profileStore},{activityStore},{settingsHandler,connections},{chatHandler},{socialHandler}]=await Promise.all(
-    ['whale-profile','social-activity','whale-connections','whale-chat','social'].map(load))
   const profile = profileStore(dir), activity = activityStore(dir)
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
   activity.claimSignature(today)
@@ -579,8 +584,13 @@ test('widget menu, private chat, reopen and bidirectional settings edits in Chro
   },profile)
   const settings = settingsHandler({ store: profile, activity, life, readBody,now:()=>chatTime, cleanReadings:readingCleanup(dir),accounts,
     resolveKey:async()=>'fixture',request:async(url,options)=>{
-      if (url==='https://tide.example/shell') return new Response('虎斑贝')
-      assert.match(options.body,/西岸 · 蓝 · 虎斑贝/)
+      assert.equal(url,'https://api.deepseek.com/chat/completions')
+      const materials=JSON.parse(JSON.parse(options.body).messages[1].content)['本次工具材料']
+      if (materials[0].summary.includes('翻开贝壳图鉴')) {
+        assert.match(materials[0].summary,/1\/8 种：虎斑贝/)
+        return completion({content:JSON.stringify({text:'第一格住进了一只虎斑贝。',cited:[]})})
+      }
+      assert.match(materials[0].summary,/在西岸的游戏潮池拾到虎斑贝/)
       return completion({content:JSON.stringify({text:'我在西岸捡到了虎斑贝。',cited:[]})})
     },
     learned:id=>activity.interests.topics(id,chatTime).map(t=>t.topic) })
